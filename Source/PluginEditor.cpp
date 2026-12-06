@@ -12,14 +12,21 @@ namespace
     const juce::Colour green   { 0xff81c784 };
     const juce::Colour pink    { 0xfff06292 };
     const juce::Colour red     { 0xffe53935 };
+    const juce::Colour violet  { 0xffb39ddb };
 
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
-    constexpr int sectionH = 124, progH = 178;
+    constexpr int sectionH = 124, arpH = 78, progH = 178;
 
     juce::Colour rhythmColour (int r)
     {
-        switch (r) { case chord::Strum: return warm; case chord::Stab: return pink; default: return green; }
+        switch (r)
+        {
+            case chord::Strum:   return warm;
+            case chord::Stab:    return pink;
+            case chord::Arpegio: return violet;
+            default:             return green;
+        }
     }
 
     juce::String degreeId (const char* prefix, int degree) { return juce::String (prefix) + juce::String (degree + 1); }
@@ -254,6 +261,17 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     knob ("gate", "Gate");
     knob ("swing", "Swing");
 
+    // Arpegio
+    combo ("arpPattern", juce::CharPointer_UTF8 ("Patr\xc3\xb3n"));
+    combo ("arpMelody",  juce::CharPointer_UTF8 ("Melod\xc3\xad" "a arriba"));
+    combo ("arpTop",     "Nota de arriba");
+    combo ("arpReg",     "Registro");
+    combo ("arpCommon",  "Arriba");
+    combo ("arpFill",    "Remate");
+    combo ("arpRate",    "Velocidad");
+    combo ("arpLength",  "Largo");
+    toggle ("arpGap",    "Hueco");
+
     // Progresion
     combo ("progLen", "Largo");
     toggle ("progPlay", "Tocar con el proyecto");
@@ -289,7 +307,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     hint.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (hint);
 
-    setSize (W, topH + gap + padH + 2 * padComboH + 8 + gap + sectionH + gap + progH + margin);
+    setSize (W, topH + gap + padH + 2 * padComboH + 8 + gap + sectionH + gap + arpH + gap + progH + margin);
     startTimerHz (20);
 }
 
@@ -384,6 +402,7 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
     section (sectionAcorde,  "ACORDE",  green);
     section (sectionVoicing, "VOICING", accent);
     section (sectionRitmo,   "RITMO",   pink);
+    section (sectionArp,     "ARPEGIO", violet);
 
     g.setColour (warm);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
@@ -464,6 +483,22 @@ void ChordAdictoEditor::resized()
         r.removeFromLeft (6);
         place ("gate", r.removeFromLeft (72));
         place ("swing", r.removeFromLeft (72));
+    }
+
+    area.removeFromTop (gap);
+
+    // Arpegio
+    sectionArp = area.removeFromTop (arpH);
+    {
+        auto r = sectionArp.reduced (14, 0).withTrimmedTop (24).withTrimmedBottom (8);
+        const std::pair<const char*, int> cols[] = {
+            { "arpPattern", 140 }, { "arpMelody", 100 }, { "arpTop", 88 }, { "arpReg", 80 },
+            { "arpCommon", 120 }, { "arpFill", 100 }, { "arpRate", 72 }, { "arpLength", 78 } };
+        for (auto& [id, w] : cols)
+        {
+            place (id, r.removeFromLeft (w).withTrimmedRight (6));
+        }
+        controls.at ("arpGap")->control->setBounds (r.withTrimmedTop (16));
     }
 
     area.removeFromTop (gap);

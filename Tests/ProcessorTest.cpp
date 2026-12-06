@@ -1,5 +1,6 @@
 // Test del procesador: mete MIDI, corre bloques y revisa lo que sale.
 #include "../Source/PluginProcessor.h"
+using namespace chord;
 #include <cstdio>
 
 namespace
@@ -241,6 +242,96 @@ int main()
         bool same = true;
         for (int i = 0; i < 8; ++i) same &= q.slots[(size_t) i].load() == p.slots[(size_t) i].load();
         check (same, "Estado: la progresion se recupera");
+    }
+
+    // 11) Arpegio: el grado I en arpegio, celda 4 + escalera (como el ARP 05)
+    {
+        setParam (p, "rhy1", chord::Arpegio);
+        setParam (p, "arpPattern", 3);
+        setParam (p, "arpMelody", 2);
+        setParam (p, "arpTop", 2);
+        setParam (p, "arpReg", 2);
+        setParam (p, "arpFill", 0);
+        setParam (p, "arpLength", 0);
+
+        // Con el proyecto sonando desde el compas 1: 2 compases = 32 notas, en la grilla
+        ph.playing = true; ph.ppq = 0.0;
+        const auto base = clock;
+        auto out = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 375, clock);   // 2 compases
+        auto rest = run (p, &ph, { { clock + 5, juce::MidiMessage::noteOff (1, 48) } }, 3, clock);
+        out.insert (out.end(), rest.begin(), rest.end());
+        ph.playing = false;
+
+        std::vector<int> got;
+        bool onGrid = true;
+        for (auto& e : out)
+            if (e.m.isNoteOn())
+            {
+                got.push_back (e.m.getNoteNumber());
+                const double steps = (e.t - base) / 6000.0;   // 1/16 a 120 bpm y 48 kHz = 6000 muestras
+                onGrid &= std::abs (steps - std::round (steps)) < 0.002;
+            }
+        bool sameAsEngine = got.size() >= 32;
+        arp::Settings a5; a5.pattern = 3; a5.melody = 2; a5.top = 2; a5.reg = 2;
+        for (int i = 0; sameAsEngine && i < 32; ++i)
+            sameAsEngine &= got[(size_t) i] == arp::noteAt (9, chord::Menor, 0, a5, i);
+        if (! sameAsEngine)
+        {
+            std::printf ("      got(%d):", (int) got.size());
+            for (size_t i = 0; i < std::min<size_t> (got.size(), 34); ++i) std::printf (" %s", chord::noteName (got[i]).c_str());
+            std::printf ("\n      want:");
+            for (int i = 0; i < 32; ++i) std::printf (" %s", chord::noteName (arp::noteAt (9, chord::Menor, 0, a5, i)).c_str());
+            std::printf ("\n");
+        }
+        check (sameAsEngine, "Arpegio: toca el patron nota por nota");
+        check (onGrid, "Arpegio: cada nota en la grilla de semicorcheas");
+        check (countOns (out) == countOffs (out), "Arpegio: on = off");
+
+        // Una sola nota a la vez (monofonico)
+        int sounding = 0, maxSounding = 0;
+        std::stable_sort (out.begin(), out.end(), [] (const Ev& x, const Ev& y)
+            { return x.t != y.t ? x.t < y.t : (x.m.isNoteOff() && ! y.m.isNoteOff()); });
+        for (auto& e : out) { sounding += e.m.isNoteOn() ? 1 : (e.m.isNoteOff() ? -1 : 0); maxSounding = std::max (maxSounding, sounding); }
+        check (maxSounding == 1, "Arpegio: una nota a la vez");
+
+        // Transporte parado: arranca al tocar, se suelta a mitad de paso sin colgarse
+        const auto t0 = clock + 77;
+        auto o2 = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                                 { t0 + 6000 * 5 + 2500, juce::MidiMessage::noteOff (1, 48) } }, 80, clock);
+        check (countOns (o2) == 6 && countOffs (o2) == 6 && o2.front().t == t0, "Arpegio parado: arranca al tocar y no cuelga");
+
+        // Loop: el transporte vuelve al compas 1 con la tecla apretada
+        ph.playing = true; ph.ppq = 0.0;
+        auto o3 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 100, clock);
+        ph.ppq = 0.0;
+        auto o4 = run (p, &ph, {}, 100, clock);
+        auto o5 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 2, clock);
+        ph.playing = false;
+        o3.insert (o3.end(), o4.begin(), o4.end()); o3.insert (o3.end(), o5.begin(), o5.end());
+        std::printf ("      loop: %d on, %d off\n", countOns (o3), countOffs (o3));
+        check (countOns (o3) == countOffs (o3) && countOns (o3) >= 16, "Arpegio con loop: sigue y no cuelga");
+
+        // Con silencios (hueco) y notas cortas
+        setParam (p, "arpGap", 1.0f);
+        setParam (p, "arpLength", 1.0f);
+        ph.playing = true; ph.ppq = 0.0;
+        auto o6 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 187, clock);   // 1 compas (16 pasos)
+        auto o7 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 2, clock);
+        ph.playing = false;
+        o6.insert (o6.end(), o7.begin(), o7.end());
+        std::printf ("      hueco: %d on, %d off\n", countOns (o6), countOffs (o6));
+        check (countOns (o6) == 14 && countOns (o6) == countOffs (o6), "Arpegio con hueco: 14 notas por compas");
+        setParam (p, "arpGap", 0.0f);
+        setParam (p, "arpLength", 0.0f);
+
+        // Exporta la progresion con el arpegio: 4 compases x 16 = 64 notas si todos son arpegio
+        for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Arpegio);
+        const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chordadicto_arp.mid");
+        p.exportMidi (f);
+        juce::MidiFile mf; juce::FileInputStream fin (f); mf.readFrom (fin);
+        int ons = 0; for (auto* e : *mf.getTrack (0)) ons += e->message.isNoteOn();
+        check (ons == 64, ".mid con arpegio: 64 notas");
+        for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Sostenido);
     }
 
     // 10) Editor se crea sin romperse

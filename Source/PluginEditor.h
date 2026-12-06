@@ -81,7 +81,7 @@ private:
     juce::Label hint;
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> sectionAcorde, sectionVoicing, sectionRitmo, sectionProg;
+    juce::Rectangle<int> sectionAcorde, sectionVoicing, sectionRitmo, sectionArp, sectionProg;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordAdictoEditor)
 };

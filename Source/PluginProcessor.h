@@ -83,6 +83,7 @@ private:
         double gate = 0.6, swing = 0.0;
         int progLen = 4;
         bool progPlay = false;
+        chord::arp::Settings arp;
     };
     Settings readSettings() const;
 
@@ -106,6 +107,10 @@ private:
         // stab
         bool stabSounding = false;
         double stabOffPpq = 0.0, lastFiredPpq = -1.0e9, pressPpq = 0.0, prevPpqEnd = 0.0;
+        // arpegio: una sola nota sonando a la vez
+        bool arpSounding = false;
+        int arpNote = -1;
+        double arpOffPpq = 0.0;
     };
 
     struct BlockTiming
@@ -129,6 +134,7 @@ private:
     void releaseAll (int pos);
     void scheduleStrums (const BlockTiming&);
     void scheduleStabs (const Settings&, const BlockTiming&);
+    void scheduleArps (const Settings&, const BlockTiming&);
     void emitNote (int pos, bool on, int channel, int note, int velocity);
     void updateDegreeMask();
 

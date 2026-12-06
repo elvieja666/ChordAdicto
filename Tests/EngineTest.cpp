@@ -121,6 +121,71 @@ int main()
                                     (void) chordName (c);
                                 }
 
+    // Arpegio: reproduce los arps de referencia (C menor)
+    {
+        auto seq = [] (arp::Settings as, int degree, int fromStep, int count)
+        {
+            std::string out;
+            for (int i = 0; i < count; ++i)
+            {
+                const int n = arp::noteAt (0, Menor, degree, as, fromStep + i);
+                out += (n < 0 ? std::string ("--") : noteName (n)) + " ";
+            }
+            return out;
+        };
+        auto expectSeq = [] (const std::string& got, const char* want, const char* what)
+        {
+            if (got != want) { std::printf ("FALLA %s:\n  %s\n  %s\n", what, got.c_str(), want); std::exit (1); }
+        };
+
+        // ARP 05: celda 4 (B-5-8-A), melodia en escalera desde la 9na, fundamental en C3
+        arp::Settings a5; a5.pattern = 3; a5.melody = 2; a5.top = 2; a5.reg = 2;
+        expectSeq (seq (a5, 0, 0, 32),
+                   "C3 G3 C4 D4 C3 G3 C4 D4 C3 G3 C4 D4 C3 G3 C4 D#4 "
+                   "C3 G3 C4 F4 C3 G3 C4 G4 C3 G3 C4 D#4 C3 G3 C4 F4 ", "ARP 05");
+
+        // ARP 01: celda 3 (B-5-A), notas vecinas desde la 5ta, fundamental en C2
+        arp::Settings a1; a1.pattern = 0; a1.melody = 1; a1.top = 1; a1.reg = 1;
+        expectSeq (seq (a1, 0, 0, 15),
+                   "C2 G2 G3 C2 G2 G#3 C2 G2 G3 C2 G2 A#3 C2 G2 G3 ", "ARP 01");
+
+        // Celda corrida: cruza la barra de compas (el compas 2 arranca en otra nota de la celda)
+        arp::Settings ac; ac.pattern = 1; ac.melody = 0;
+        assert (arp::roleAt (ac, 16).role == 4);   // 16 % 3 = 1 -> la 5ta
+
+        // Silencios y remate
+        arp::Settings ag; ag.gap = true; ag.fillEvery = 1;
+        assert (arp::noteAt (0, Menor, 0, ag, 4) < 0 && arp::noteAt (0, Menor, 0, ag, 12) < 0);
+        assert (arp::roleAt (ag, 14).isTop && arp::roleAt (ag, 15).melodic == -1);
+
+        // Todo combinado: notas validas, y con notas comunes nunca por debajo del grave
+        for (int pat = 0; pat < (int) arp::patterns().size(); ++pat)
+            for (int key = 0; key < 12; ++key)
+                for (int sc = 0; sc < numScales; ++sc)
+                    for (int d = 0; d < 7; ++d)
+                        for (int reg = 0; reg < 3; ++reg)
+                            for (int ct = 0; ct < 2; ++ct)
+                            {
+                                arp::Settings x; x.pattern = pat; x.reg = reg; x.commonTones = ct == 1;
+                                x.melody = (key + d) % 4; x.top = (sc + d) % 4; x.fillEvery = d % 3;
+                                const int bass = arp::bassPitch ((key + scaleSteps (sc)[(size_t) d]) % 12, reg);
+                                for (int st = 0; st < 64; ++st)
+                                {
+                                    const int n = arp::noteAt (key, sc, d, x, st);
+                                    assert (n >= -1 && n <= 127);
+                                    if (n >= 0) assert (n >= bass);
+                                    if (n >= 0) assert (n - bass <= 36);
+                                }
+                            }
+
+        // Notas comunes: la nota de arriba del IV queda cerca de la del i (no salta con la fundamental)
+        arp::Settings cn; cn.pattern = 0; cn.melody = 0; cn.top = 1;
+        const int topI  = arp::noteAt (9, Menor, 0, cn, 2);
+        const int topIV = arp::noteAt (9, Menor, 3, cn, 2);
+        assert (std::abs (topI - topIV) <= 6);
+        std::printf ("Arp A menor i -> iv (notas comunes): %s -> %s\n", noteName (topI).c_str(), noteName (topIV).c_str());
+    }
+
     std::printf ("OK\n");
     return 0;
 }

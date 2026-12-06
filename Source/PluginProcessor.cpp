@@ -72,6 +72,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f, AudioParameterFloatAttributes().withLabel ("%")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + "%"; })));
 
+    // Arpegio
+    StringArray arpPatterns;
+    for (auto& p : chord::arp::patterns()) arpPatterns.add (p.name);
+    choice ("arpPattern", "Arp patron",  arpPatterns, 0);
+    choice ("arpMelody",  "Arp melodia", namesOf (4, chord::arp::melodyName), 1);
+    choice ("arpTop",     "Arp nota de arriba", namesOf (4, chord::arp::topName), 2);
+    choice ("arpReg",     "Arp registro", namesOf (3, chord::arp::registerName), 1);
+    choice ("arpCommon",  "Arp arriba", { "Notas comunes", "Sigue acorde" }, 0);
+    choice ("arpFill",    "Arp remate", { "No", "Cada compas", "Cada 2", "Cada 4" }, 0);
+    choice ("arpRate",    "Arp velocidad", { "1/16", "1/8" }, 0);
+    choice ("arpLength",  "Arp largo", { "Ligado", "Corto" }, 0);
+    toggle ("arpGap",     "Arp hueco", false);
+
     choice ("progLen", "Largo", { "4 compases", "8 compases" }, 0);
     toggle ("progPlay", "Tocar progresion", false);
     return l;
@@ -113,6 +126,17 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.swing     = get ("swing") / 100.0;
     s.progLen   = get ("progLen") > 0.5f ? 8 : 4;
     s.progPlay  = get ("progPlay") > 0.5f;
+
+    static const int fills[] = { 0, 1, 2, 4 };
+    s.arp.pattern     = juce::jlimit (0, (int) chord::arp::patterns().size() - 1, (int) get ("arpPattern"));
+    s.arp.melody      = (int) get ("arpMelody");
+    s.arp.top         = (int) get ("arpTop");
+    s.arp.reg         = (int) get ("arpReg");
+    s.arp.commonTones = get ("arpCommon") < 0.5f;
+    s.arp.fillEvery   = fills[juce::jlimit (0, 3, (int) get ("arpFill"))];
+    s.arp.eighths     = get ("arpRate") > 0.5f;
+    s.arp.shortNotes  = get ("arpLength") > 0.5f;
+    s.arp.gap         = get ("arpGap") > 0.5f;
     return s;
 }
 
@@ -233,10 +257,42 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
             }
             break;
         }
+        case chord::Arpegio:
+        {
+            bool otherClocked = false;
+            for (auto& o : chords)
+                if (o.used && &o != c && (o.rhythm == chord::Stab || o.rhythm == chord::Arpegio)) otherClocked = true;
+
+            // Sin transporte: el arp arranca justo cuando tocas
+            if (! t.playing && ! otherClocked)
+                t.ppqStart = -pos / t.samplesPerBeat;
+
+            c->pressPpq = t.ppqAt (pos);
+            c->prevPpqEnd = t.ppqStart;
+
+            // Si tocas apenas despues de un paso, ese paso suena igual
+            const double len = chord::arp::stepBeats (s.arp);
+            const double k = std::floor (c->pressPpq / len + 1e-9);
+            const double start = k * len;
+            if (c->pressPpq - start < juce::jmin (0.125, len * 0.5))
+            {
+                const int n = chord::arp::noteAt (s.key, s.scale, degree, s.arp, (long long) k);
+                if (n >= 0)
+                {
+                    emitNote (pos, true, channel, n, velocity);
+                    c->arpSounding = true;
+                    c->arpNote = n;
+                    c->arpOffPpq = start + len * chord::arp::gateOf (s.arp);
+                }
+                c->lastFiredPpq = start;
+            }
+            break;
+        }
         case chord::Stab:
         {
             bool otherStab = false;
-            for (auto& o : chords) if (o.used && &o != c && o.rhythm == chord::Stab) otherStab = true;
+            for (auto& o : chords)
+                if (o.used && &o != c && (o.rhythm == chord::Stab || o.rhythm == chord::Arpegio)) otherStab = true;
 
             // Sin transporte: el patron arranca justo cuando tocas
             if (! t.playing && ! otherStab)
@@ -280,6 +336,14 @@ void ChordAdictoProcessor::releaseChord (int id, int pos)
     for (auto& c : chords)
     {
         if (! c.used || c.id != id) continue;
+
+        if (c.rhythm == chord::Arpegio)
+        {
+            if (c.arpSounding) emitNote (pos, false, c.channel, c.arpNote, 0);
+            c.arpSounding = false;
+            c.used = false;
+            continue;
+        }
 
         for (int i = 0; i < c.numNotes; ++i)
         {
@@ -360,6 +424,56 @@ void ChordAdictoProcessor::scheduleStabs (const Settings& s, const BlockTiming& 
 
         if (c.stabSounding && c.stabOffPpq < ppqEnd)
             allOff (t.sampleOf (juce::jmax (c.stabOffPpq, ppqStart)));
+
+        c.prevPpqEnd = ppqEnd;
+    }
+}
+
+void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t)
+{
+    const double len = chord::arp::stepBeats (s.arp);
+    const double gate = chord::arp::gateOf (s.arp);
+    const double ppqStart = t.ppqStart, ppqEnd = t.ppqEnd();
+
+    for (auto& c : chords)
+    {
+        if (! c.used || c.rhythm != chord::Arpegio) continue;
+
+        auto noteOff = [&] (int pos)
+        {
+            if (c.arpSounding) emitNote (pos, false, c.channel, c.arpNote, 0);
+            c.arpSounding = false;
+        };
+
+        // El transporte salto para atras (loop) o cambio de reloj
+        if (ppqStart < c.prevPpqEnd - 1e-6 || (c.arpSounding && c.arpOffPpq > ppqEnd + 16.0))
+        {
+            noteOff (0);
+            c.lastFiredPpq = -1.0e9;
+            c.pressPpq = -1.0e9;
+        }
+
+        for (double k = std::ceil (ppqStart / len - 1e-9); k * len < ppqEnd; k += 1.0)
+        {
+            const double start = k * len;
+            if (start <= c.lastFiredPpq + 1e-9 || start < c.pressPpq - 1e-9) continue;
+
+            if (c.arpSounding)
+                noteOff (t.sampleOf (juce::jmax (ppqStart, juce::jmin (c.arpOffPpq, start))));
+
+            const int n = chord::arp::noteAt (s.key, s.scale, c.degree, s.arp, (long long) k);
+            if (n >= 0)
+            {
+                emitNote (t.sampleOf (start), true, c.channel, n, c.velocity);
+                c.arpSounding = true;
+                c.arpNote = n;
+                c.arpOffPpq = start + len * gate;
+            }
+            c.lastFiredPpq = start;
+        }
+
+        if (c.arpSounding && c.arpOffPpq < ppqEnd)
+            noteOff (t.sampleOf (juce::jmax (c.arpOffPpq, ppqStart)));
 
         c.prevPpqEnd = ppqEnd;
     }
@@ -500,6 +614,7 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     scheduleStrums (t);
     scheduleStabs (s, t);
+    scheduleArps (s, t);
 
     // --- Orden final: por tiempo, y en el mismo instante primero los note off ------
     std::stable_sort (raw.begin(), raw.end(), [] (const RawEvent& a, const RawEvent& b)
@@ -567,7 +682,17 @@ bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
             seq.addEvent (juce::MidiMessage::noteOff (1, note), ticks (off) - 1);
         };
 
-        if (rhythm == chord::Stab)
+        if (rhythm == chord::Arpegio)
+        {
+            const double len = chord::arp::stepBeats (s.arp);
+            const double gate = chord::arp::gateOf (s.arp);
+            for (double k = std::round (barStart / len); k * len < barEnd - 1e-9; k += 1.0)
+            {
+                const int n = chord::arp::noteAt (s.key, s.scale, deg, s.arp, (long long) k);
+                if (n >= 0) add (n, k * len, k * len + len * gate);
+            }
+        }
+        else if (rhythm == chord::Stab)
         {
             for (double k = std::floor (barStart / pat.lengthBeats); k * pat.lengthBeats < barEnd; k += 1.0)
                 for (auto& st : pat.steps)

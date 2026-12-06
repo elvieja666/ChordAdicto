@@ -389,11 +389,11 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
 // ---------------------------------------------------------------------------
 //  Ritmo
 // ---------------------------------------------------------------------------
-enum Rhythm { Sostenido = 0, Strum, Stab, numRhythms };
+enum Rhythm { Sostenido = 0, Strum, Stab, Arpegio, numRhythms };
 
 inline const char* rhythmName (int r)
 {
-    static const char* names[] = { "Sostenido", "Strum", "Stab" };
+    static const char* names[] = { "Sostenido", "Strum", "Stab", "Arpegio" };
     return names[std::clamp (r, 0, (int) numRhythms - 1)];
 }
 
@@ -428,5 +428,197 @@ inline double swingShift (double startBeats, double swing01)
     const double pos = std::fmod (startBeats, 0.5);
     return std::abs (pos - 0.25) < 1e-6 ? swing01 * 0.125 : 0.0;
 }
+
+// ---------------------------------------------------------------------------
+//  Arpegio por roles
+//
+//  Cada paso del patron es un "rol" relativo al acorde:
+//    B  = la fundamental grave (en el registro del arp)
+//    A  = la nota de arriba, que va haciendo una melodia corta
+//    n  = n pasos de la escala por encima de la fundamental grave
+//         (4 = 5ta, 7 = octava, 8 = 9na, 9 = 10ma, 11 = 12da, 6 = 7ma ...)
+//    -- = silencio
+//  Los patrones salen del analisis de arps de trance reales: celdas de 3
+//  cruzadas con el pulso, graves fijos con melodia arriba, olas, bajo con octavas.
+// ---------------------------------------------------------------------------
+namespace arp
+{
+    constexpr int B = -1, A = -2, R = -100;
+
+    struct Pattern
+    {
+        const char* name;
+        std::vector<int> steps;   // 16 pasos (un compas en 1/16) o una celda corta
+        bool continuous;          // la celda corre de largo, cruzando las barras de compas
+    };
+
+    inline const std::vector<Pattern>& patterns()
+    {
+        static const std::vector<Pattern> p {
+            { "Celda 3",         { B,4,A, B,4,A, B,4,A, B,4,A, B,4,A, 7 },            false },
+            { "Celda 3 corrida", { B,4,A },                                          true  },
+            { "3-3-2",           { B,4,A, B,4,A, B,4, B,4,A, B,4,A, B,4 },            false },
+            { "Celda 4",         { B,4,7,A, B,4,7,A, B,4,7,A, B,4,7,A },              false },
+            { "Grave + celda",   { B,4,A,7, 4,A,7, 4,A,7, 4,A,7, 4,7,A },             false },
+            { "Ola",             { B,4,7,11,8,9,7,4, B,4,7,11,9,8,7,4 },              false },
+            { "Bajo octavas",    { B,6,B,7,B,4,5,7, 7,6,7,B,7,4,5,7 },                false },
+            { "Pulso con hueco", { B,4,6,9,R,10,A,6, B,4,6,9,R,10,A,6 },              false },
+            { "Sube 1-3-5-8",    { B,2,4,7, B,2,4,7, B,2,4,7, B,2,4,7 },              false },
+            { "Ida y vuelta",    { B,2,4,7,4,2 },                                    true  },
+        };
+        return p;
+    }
+
+    // Melodia de la nota de arriba (en pasos de escala respecto de la nota base)
+    inline const std::vector<std::vector<int>>& melodies()
+    {
+        static const std::vector<std::vector<int>> m {
+            { 0 },                          // Fija
+            { 0, 1, 0, 2 },                 // Vecinas
+            { 0, 0, 0, 1, 2, 3, 1, 2 },     // Escalera
+            { 0, -1, -2, -1 },              // Baja
+        };
+        return m;
+    }
+    inline const char* melodyName (int i)
+    {
+        static const char* n[] = { "Fija", "Vecinas", "Escalera", "Baja" };
+        return n[std::clamp (i, 0, 3)];
+    }
+
+    // Nota de arriba base, en pasos de escala sobre la fundamental grave
+    inline int topBase (int top)
+    {
+        static const int b[] = { 9, 11, 8, 7 };   // 3ra, 5ta, 9na (todas una octava arriba), octava
+        return b[std::clamp (top, 0, 3)];
+    }
+    inline const char* topName (int i)
+    {
+        static const char* n[] = { "3ra", "5ta", "9na", "Octava" };
+        return n[std::clamp (i, 0, 3)];
+    }
+
+    inline const char* registerName (int i)
+    {
+        static const char* n[] = { "Grave", "Medio", "Alto" };
+        return n[std::clamp (i, 0, 2)];
+    }
+
+    struct Settings
+    {
+        int  pattern     = 0;
+        int  melody      = 1;
+        int  top         = 2;      // 9na
+        int  reg         = 1;      // Medio: fundamental entre C2 y B2
+        bool commonTones = true;   // las notas de arriba buscan las del acorde de tonica
+        int  fillEvery   = 0;      // remate: 0 = no, 1, 2 o 4 compases
+        bool gap         = false;  // silencios en los pasos 5 y 13
+        bool eighths     = false;  // 1/8 en vez de 1/16
+        bool shortNotes  = false;  // corto (~45%) en vez de ligado
+    };
+
+    inline double stepBeats (const Settings& s) { return s.eighths ? 0.5 : 0.25; }
+    inline double gateOf (const Settings& s)    { return s.shortNotes ? 0.45 : 1.0; }
+
+    inline int bassPitch (int rootPc, int reg)
+    {
+        const int lo = 36 + 12 * std::clamp (reg, 0, 2);    // Grave C1, Medio C2, Alto C3 (C3 = 60)
+        return lo + ((rootPc - lo) % 12 + 12) % 12;
+    }
+
+    // Rol que toca en el paso absoluto 'step' (paso 0 = comienzo del compas 1).
+    // Devuelve el rol y, si es la nota de arriba (o un remate), el corrimiento melodico.
+    struct StepRole { int role; int melodic; bool isTop; };
+
+    inline StepRole roleAt (const Settings& s, long long step)
+    {
+        const auto& pats = patterns();
+        const auto& pat  = pats[(size_t) std::clamp (s.pattern, 0, (int) pats.size() - 1)];
+        const auto& mel  = melodies()[(size_t) std::clamp (s.melody, 0, 3)];
+        const long long st = step < 0 ? 0 : step;
+        const int  p   = (int) (st % 16);
+        const long long bar = st / 16;
+
+        StepRole r { R, 0, false };
+        long long occurrence = 0;
+
+        if (pat.continuous)
+        {
+            const long long len = (long long) pat.steps.size();
+            r.role = pat.steps[(size_t) (st % len)];
+            occurrence = st / len;
+        }
+        else
+        {
+            r.role = pat.steps[(size_t) p];
+            int countA = 0, beforeA = 0;
+            for (size_t i = 0; i < pat.steps.size(); ++i)
+                if (pat.steps[i] == A) { ++countA; if ((int) i < p) ++beforeA; }
+            occurrence = beforeA + (bar % 2) * countA;
+        }
+
+        if (r.role == A)
+        {
+            r.isTop = true;
+            r.melodic = mel[(size_t) (occurrence % (long long) mel.size())];
+        }
+
+        // Remate: las dos ultimas semicorcheas suben por grado hacia la nota de arriba
+        if (s.fillEvery > 0 && p >= 14 && (bar % s.fillEvery) == s.fillEvery - 1)
+        {
+            r.role = A;
+            r.isTop = true;
+            r.melodic = p == 14 ? -2 : -1;
+        }
+
+        if (s.gap && (p == 4 || p == 12))
+            r.role = R;
+
+        return r;
+    }
+
+    // Nota MIDI del paso, o -1 si es silencio.
+    inline int noteAt (int key, int scale, int degree, const Settings& s, long long step)
+    {
+        const auto r = roleAt (s, step);
+        if (r.role == R) return -1;
+
+        const auto& st = scaleSteps (scale);
+        const int rootPc = (key + st[(size_t) std::clamp (degree, 0, 6)]) % 12;
+        const int bass = bassPitch (rootPc, s.reg);
+        if (r.role == B) return std::clamp (bass, 0, 127);
+
+        const int steps = r.isTop ? topBase (s.top) + r.melodic : r.role;
+
+        auto pitchFor = [&] (int deg, int bassNote)
+        {
+            // pasos de escala (pueden ser negativos) desde la fundamental grave
+            const int idx = deg + steps;
+            const int oct = (idx >= 0 ? idx / 7 : -((-idx + 6) / 7));
+            const int within = idx - 7 * oct;
+            return bassNote + st[(size_t) within] - st[(size_t) deg] + 12 * oct;
+        };
+
+        const int d = std::clamp (degree, 0, 6);
+        int pitch = pitchFor (d, bass);
+
+        if (s.commonTones)
+        {
+            // misma funcion en el acorde de tonica: la nota de este acorde mas cercana a esa
+            const int ref = pitchFor (0, bassPitch (key % 12, s.reg));
+            const int pc = ((pitch % 12) + 12) % 12;
+            int best = pitch, bestDist = 1000;
+            for (int o = -1; o <= 10; ++o)
+            {
+                const int cand = pc + 12 * o;
+                const int dist = std::abs (cand - ref);
+                if (dist < bestDist) { bestDist = dist; best = cand; }
+            }
+            pitch = best;
+            while (pitch <= bass) pitch += 12;   // nunca por debajo del grave
+        }
+        return std::clamp (pitch, 0, 127);
+    }
+} // namespace arp
 
 } // namespace chord

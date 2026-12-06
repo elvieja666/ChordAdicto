@@ -21,7 +21,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | Arriba | **Tónica / Escala** | Mayor, Menor, Dórica o Frigia. |
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
 | Pads | **Color** (combo de arriba) | *Global* usa el color general; si no: Tríada, 7ma, add9, sus2, sus4, 9na o Power, solo para ese grado. |
-| | **Ritmo** (combo de abajo) | *Sostenido*, *Strum* o *Stab*, para cada acorde por separado. |
+| | **Ritmo** (combo de abajo) | *Sostenido*, *Strum*, *Stab* o *Arpegio*, para cada acorde por separado. |
 | Acorde | **Color general** | El color de todos los pads que están en *Global*. |
 | Voicing | **Voces** | 3, 4 o 5 voces (sin contar el bajo). |
 | | **Registro** | Alrededor de qué nota se ubican los acordes. |
@@ -32,9 +32,27 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Patrón stab** | Negras, Corcheas, Semicorcheas, Contratiempo house, Dembow 3-3-2, Perreo, Piano house (2 compases), Síncopa. |
 | | **Gate / Swing** | Largo de cada golpe y swing de las semicorcheas. |
 
+### Arpegio
+
+Cualquier pad puede ir en **Arpegio** (ritmo de abajo del pad). El arp toca una nota a la vez, en la grilla del proyecto, y se arma con **roles** sobre el acorde: **B** = la fundamental grave, **5** = quinta, **8** = octava, **A** = la nota de arriba, que va haciendo una melodía corta.
+
+| Control | Qué hace |
+|---|---|
+| **Patrón** | *Celda 3* (B-5-A, cinco veces + octava), *Celda 3 corrida* (cruza las barras de compás), *3-3-2*, *Celda 4* (B-5-8-A), *Grave + celda*, *Ola* (sube por saltos 1-5-8-12, baja por grado 9-10-8-5), *Bajo octavas* (línea de bajo con saltos de octava), *Pulso con hueco*, *Sube 1-3-5-8*, *Ida y vuelta*. |
+| **Melodía arriba** | Cómo se mueve la nota A: *Fija*, *Vecinas* (0, +1, 0, +2), *Escalera* (0, 0, 0, +1, +2, +3, +1, +2), *Baja*. En pasos de la escala. |
+| **Nota de arriba** | Desde dónde arranca A: 3ra, 5ta, 9na u octava. |
+| **Registro** | Dónde cae la fundamental grave: Grave (C1-B1), Medio (C2-B2), Alto (C3-B3). |
+| **Arriba** | *Notas comunes*: al cambiar de acorde, las notas de arriba buscan las más cercanas a las del acorde de tónica y solo se mueve el grave. *Sigue acorde*: todo el patrón se traslada con la fundamental. |
+| **Remate** | Las dos últimas semicorcheas suben por grado hacia la nota de arriba: cada compás, cada 2 o cada 4. |
+| **Velocidad** | 1/16 o 1/8. |
+| **Largo** | Ligado (cada nota hasta la siguiente) o Corto (~45%). |
+| **Hueco** | Silencio en los pasos 5 y 13 de cada compás. |
+
+Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla.
+
 Los stabs siguen el tempo del proyecto. Con el transporte parado, el patrón arranca cuando tocás.
 
-Colores de los pads: verde = sostenido, naranja = strum, rosa = stab.
+Colores de los pads: verde = sostenido, naranja = strum, rosa = stab, violeta = arpegio.
 
 ## Progresión
 
