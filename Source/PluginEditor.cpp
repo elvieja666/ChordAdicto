@@ -70,10 +70,67 @@ void ChordPad::paint (juce::Graphics& g)
     g.setColour (lit ? ink : rc);
     g.setFont (juce::FontOptions (12.0f));
     g.drawText (chord::rhythmName (proc.rhythmFor (degree)), inner, juce::Justification::centred);
+
+    if (hover && ! lit)
+    {
+        // flechita en la esquina: se puede arrastrar a la pista
+        const float x = r.getRight() - 16.0f, y = r.getBottom() - 8.0f;
+        juce::Path arrow;
+        arrow.startNewSubPath (x, y);
+        arrow.lineTo (x + 8.0f, y - 8.0f);
+        arrow.startNewSubPath (x + 3.0f, y - 8.0f);
+        arrow.lineTo (x + 8.0f, y - 8.0f);
+        arrow.lineTo (x + 8.0f, y - 3.0f);
+        g.setColour (dim);
+        g.strokePath (arrow, juce::PathStrokeType (1.4f));
+    }
 }
 
-void ChordPad::mouseDown (const juce::MouseEvent&) { pressed = true;  proc.uiPress (degree);   repaint(); }
-void ChordPad::mouseUp   (const juce::MouseEvent&) { pressed = false; proc.uiRelease (degree); repaint(); }
+void ChordPad::mouseDown (const juce::MouseEvent&)
+{
+    pressed = true;
+    dragging = false;
+    proc.uiPress (degree);
+    repaint();
+}
+
+void ChordPad::stopPreview()
+{
+    if (! pressed) return;
+    pressed = false;
+    proc.uiRelease (degree);
+    repaint();
+}
+
+// Arrastrar un pad: lleva un compas de ese acorde (con su voicing y su ritmo) a la pista
+void ChordPad::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragging || e.getDistanceFromDragStart() < 6)
+        return;
+
+    stopPreview();
+
+    // Nombre de archivo sin simbolos raros: G#m7 -> Gsharpm7, C(add9) -> Cadd9
+    auto name = proc.chordNameFor (degree).replace ("#", "sharp").removeCharacters ("()+/");
+    const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                          .getChildFile ("ChordAdicto")
+                          .getChildFile (name + " " + juce::Time::getCurrentTime().formatted ("%H%M%S") + ".mid");
+    if (! proc.exportChordMidi (degree, file))
+        return;
+
+    dragging = true;
+    juce::DragAndDropContainer::performExternalDragDropOfFiles (juce::StringArray (file.getFullPathName()), false, this,
+        [safe = juce::Component::SafePointer<ChordPad> (this)]
+        {
+            if (safe != nullptr) safe->dragging = false;
+        });
+}
+
+void ChordPad::mouseUp (const juce::MouseEvent&)
+{
+    stopPreview();
+    dragging = false;
+}
 
 // ============================================================================
 //  ProgressionStrip

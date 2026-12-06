@@ -653,16 +653,84 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 // ============================================================================
 //  Exportar la progresion a .mid
 // ============================================================================
+namespace
+{
+    constexpr int exportPpq = 960;
+    double exportTicks (double beats) { return std::round (beats * exportPpq); }
+
+    bool writeMidiFile (juce::MidiMessageSequence& seq, const juce::File& file)
+    {
+        seq.updateMatchedPairs();
+        seq.sort();
+        juce::MidiFile mf;
+        mf.setTicksPerQuarterNote (exportPpq);
+        mf.addTrack (seq);
+
+        file.getParentDirectory().createDirectory();
+        file.deleteFile();
+        juce::FileOutputStream out (file);
+        if (! out.openedOk()) return false;
+        return mf.writeTo (out);
+    }
+}
+
+// Un compas del acorde 'deg' en el compas 'bar', con su voicing y su ritmo
+void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const Settings& s,
+                                           int deg, int bar, std::vector<int>& prev) const
+{
+    constexpr double barBeats = 4.0;
+    const auto& pat = chord::patterns()[(size_t) s.pattern];
+
+    const auto ch = chord::buildChord (s.key, s.scale, deg, s.colour[(size_t) deg], s.majorV);
+    const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
+    const auto notes = chord::voice (ch, s.voicing, prev, &home);
+    const double barStart = bar * barBeats, barEnd = barStart + barBeats;
+    const int rhythm = s.rhythm[(size_t) deg];
+
+    auto add = [&] (int note, double on, double off)
+    {
+        off = juce::jmin (off, barEnd);
+        if (off - on < 1.0 / 64.0) return;
+        seq.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), exportTicks (on));
+        seq.addEvent (juce::MidiMessage::noteOff (1, note), exportTicks (off) - 1);
+    };
+
+    if (rhythm == chord::Arpegio)
+    {
+        const double len = chord::arp::stepBeats (s.arp);
+        const double gate = chord::arp::gateOf (s.arp);
+        for (double k = std::round (barStart / len); k * len < barEnd - 1e-9; k += 1.0)
+        {
+            const int n = chord::arp::noteAt (s.key, s.scale, deg, s.arp, (long long) k);
+            if (n >= 0) add (n, k * len, k * len + len * gate);
+        }
+    }
+    else if (rhythm == chord::Stab)
+    {
+        for (double k = std::floor (barStart / pat.lengthBeats); k * pat.lengthBeats < barEnd; k += 1.0)
+            for (auto& st : pat.steps)
+            {
+                const double on = k * pat.lengthBeats + st.start + chord::swingShift (st.start, s.swing);
+                if (on < barStart || on >= barEnd) continue;
+                for (int n : notes) add (n, on, on + st.length * s.gate);
+            }
+    }
+    else
+    {
+        const double gapBeats = rhythm == chord::Strum ? s.strumMs * 0.001 * lastBpm.load() / 60.0 : 0.0;
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            const size_t order = s.strumDown ? notes.size() - 1 - i : i;
+            add (notes[order], barStart + gapBeats * (double) i, barEnd);
+        }
+    }
+}
+
 bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
 {
     const auto s = readSettings();
-    constexpr int ppq = 960;
-    constexpr double barBeats = 4.0;
     juce::MidiMessageSequence seq;
     std::vector<int> prev;
-    const auto& pat = chord::patterns()[(size_t) s.pattern];
-
-    auto ticks = [] (double beats) { return std::round (beats * ppq); };
     bool any = false;
 
     for (int slot = 0; slot < s.progLen; ++slot)
@@ -670,65 +738,20 @@ bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
         const int deg = slots[(size_t) slot].load();
         if (deg < 0) continue;
         any = true;
-
-        const auto ch = chord::buildChord (s.key, s.scale, deg, s.colour[(size_t) deg], s.majorV);
-        const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
-        const auto notes = chord::voice (ch, s.voicing, prev, &home);
-        const double barStart = slot * barBeats, barEnd = barStart + barBeats;
-        const int rhythm = s.rhythm[(size_t) deg];
-
-        auto add = [&] (int note, double on, double off)
-        {
-            off = juce::jmin (off, barEnd);
-            if (off - on < 1.0 / 64.0) return;
-            seq.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), ticks (on));
-            seq.addEvent (juce::MidiMessage::noteOff (1, note), ticks (off) - 1);
-        };
-
-        if (rhythm == chord::Arpegio)
-        {
-            const double len = chord::arp::stepBeats (s.arp);
-            const double gate = chord::arp::gateOf (s.arp);
-            for (double k = std::round (barStart / len); k * len < barEnd - 1e-9; k += 1.0)
-            {
-                const int n = chord::arp::noteAt (s.key, s.scale, deg, s.arp, (long long) k);
-                if (n >= 0) add (n, k * len, k * len + len * gate);
-            }
-        }
-        else if (rhythm == chord::Stab)
-        {
-            for (double k = std::floor (barStart / pat.lengthBeats); k * pat.lengthBeats < barEnd; k += 1.0)
-                for (auto& st : pat.steps)
-                {
-                    const double on = k * pat.lengthBeats + st.start + chord::swingShift (st.start, s.swing);
-                    if (on < barStart || on >= barEnd) continue;
-                    for (int n : notes) add (n, on, on + st.length * s.gate);
-                }
-        }
-        else
-        {
-            const double gapBeats = rhythm == chord::Strum ? s.strumMs * 0.001 * lastBpm.load() / 60.0 : 0.0;
-            for (size_t i = 0; i < notes.size(); ++i)
-            {
-                const size_t order = s.strumDown ? notes.size() - 1 - i : i;
-                add (notes[order], barStart + gapBeats * (double) i, barEnd);
-            }
-        }
+        appendChordBar (seq, s, deg, slot, prev);
     }
 
-    if (! any) return false;
+    return any && writeMidiFile (seq, file);
+}
 
-    seq.updateMatchedPairs();
-    seq.sort();
-    juce::MidiFile mf;
-    mf.setTicksPerQuarterNote (ppq);
-    mf.addTrack (seq);
-
-    file.getParentDirectory().createDirectory();
-    file.deleteFile();
-    juce::FileOutputStream out (file);
-    if (! out.openedOk()) return false;
-    return mf.writeTo (out);
+bool ChordAdictoProcessor::exportChordMidi (int degree, const juce::File& file) const
+{
+    if (degree < 0 || degree >= numDegrees) return false;
+    const auto s = readSettings();
+    juce::MidiMessageSequence seq;
+    std::vector<int> prev;
+    appendChordBar (seq, s, degree, 0, prev);
+    return seq.getNumEvents() > 0 && writeMidiFile (seq, file);
 }
 
 // ============================================================================

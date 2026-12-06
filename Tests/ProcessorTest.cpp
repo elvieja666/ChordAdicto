@@ -334,6 +334,38 @@ int main()
         for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Sostenido);
     }
 
+    // 12) Arrastrar un pad: un compas de ese acorde
+    {
+        auto countIn = [] (const juce::File& f, double& lastBeat)
+        {
+            juce::MidiFile mf; juce::FileInputStream fin (f); mf.readFrom (fin);
+            int ons = 0; lastBeat = 0;
+            for (auto* e : *mf.getTrack (0))
+            {
+                ons += e->message.isNoteOn();
+                lastBeat = std::max (lastBeat, e->message.getTimeStamp() / 960.0);
+            }
+            return ons;
+        };
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory);
+        double last = 0;
+
+        setParam (p, "rhy4", chord::Sostenido);   // iv = Dm
+        check (p.exportChordMidi (3, dir.getChildFile ("pad_sost.mid")), "Pad: exporta");
+        check (countIn (dir.getChildFile ("pad_sost.mid"), last) == 5 && last <= 4.0, "Pad sostenido: 5 notas en 1 compas");
+
+        setParam (p, "rhy4", chord::Arpegio);
+        p.exportChordMidi (3, dir.getChildFile ("pad_arp.mid"));
+        check (countIn (dir.getChildFile ("pad_arp.mid"), last) == 16 && last <= 4.0, "Pad arpegio: 16 notas en 1 compas");
+
+        setParam (p, "rhy4", chord::Stab);
+        p.exportChordMidi (3, dir.getChildFile ("pad_stab.mid"));
+        check (countIn (dir.getChildFile ("pad_stab.mid"), last) > 5 && last <= 4.0, "Pad stab: golpes dentro del compas");
+        setParam (p, "rhy4", chord::Sostenido);
+
+        check (! p.exportChordMidi (9, dir.getChildFile ("pad_x.mid")), "Pad invalido: no exporta");
+    }
+
     // 10) Editor se crea sin romperse
     {
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());

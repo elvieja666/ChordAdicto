@@ -61,6 +61,7 @@ public:
     std::atomic<bool> recording  { false };  // "Grabar": cada acorde que tocas se escribe en la progresion
     void clearProgression();
     bool exportMidi (const juce::File&) const;
+    bool exportChordMidi (int degree, const juce::File&) const;   // un compas de ese acorde, para arrastrar el pad
 
     // Estado para pintar
     std::atomic<uint32_t> activeDegreeMask { 0 };
@@ -87,6 +88,7 @@ private:
         chord::arp::Settings arp;
     };
     Settings readSettings() const;
+    void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev) const;
 
     // Raw output events: se ordenan y pasan por un contador por nota antes de salir
     struct RawEvent

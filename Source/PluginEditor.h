@@ -11,12 +11,16 @@ public:
     ChordPad (ChordAdictoProcessor&, int degree);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseEnter (const juce::MouseEvent&) override { hover = true;  repaint(); }
+    void mouseExit  (const juce::MouseEvent&) override { hover = false; repaint(); }
 
 private:
     ChordAdictoProcessor& proc;
     const int degree;
-    bool pressed = false;
+    bool pressed = false, dragging = false, hover = false;
+    void stopPreview();
 };
 
 // Franja de la progresion: un casillero por compas. Click = elegir casillero,

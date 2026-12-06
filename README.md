@@ -13,6 +13,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 3. Tocá las teclas blancas de la octava de acordes (por defecto **C2 a B2**). C = I, D = ii, E = iii… hasta B = vii. Las negras de esa octava no suenan.
 4. Las demás notas pasan sin cambios (**Otras notas pasan**), así tocás la melodía en la misma pista.
 5. También podés hacer click en los pads para escuchar los acordes.
+6. **Arrastrá un pad** a la pista para crear una región MIDI de 1 compás con ese acorde, con su voicing y su ritmo (sostenido, strum, stab o arpegio). Al pasar el mouse aparece una flechita en la esquina del pad.
 
 ## Controles
 
