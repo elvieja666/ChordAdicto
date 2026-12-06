@@ -14,22 +14,16 @@ env:
   JUCE_VERSION: 8.0.4
 
 jobs:
-  tests:
-    name: Tests del motor de acordes
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Compilar y correr
-        run: |
-          g++ -std=c++17 -Wall -Wextra -ISource Tests/EngineTest.cpp -o engine_test
-          ./engine_test
-
   macos:
     name: macOS (AU + VST3, universal)
     runs-on: macos-14
-    needs: tests
     steps:
       - uses: actions/checkout@v4
+
+      - name: Tests del motor de acordes
+        run: |
+          clang++ -std=c++17 -Wall -Wextra -ISource Tests/EngineTest.cpp -o engine_test
+          ./engine_test
 
       - name: Descargar JUCE
         run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
