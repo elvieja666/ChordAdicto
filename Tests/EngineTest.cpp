@@ -48,6 +48,24 @@ int main()
     expectName (5, MenorArmonica, 5, Triada,  "Db");
     assert (romanNumeral (9, MenorArmonica, 2) == "III+");
     assert (romanNumeral (9, MenorArmonica, 4) == "V");
+    // V mayor en la escala menor comun: solo cambia el V; III y VII quedan
+    expectName (9, Menor, 4, Triada, "Em");
+    { const auto c = buildChord (9, Menor, 4, Triada, true);  if (chordName (c) != "E")  { std::printf ("FALLA V mayor\n"); return 1; } }
+    { const auto c = buildChord (9, Menor, 4, Septima, true); if (chordName (c) != "E7") { std::printf ("FALLA V7\n"); return 1; } }
+    { const auto c = buildChord (9, Menor, 2, Triada, true);  if (chordName (c) != "C")  { std::printf ("FALLA III\n"); return 1; } }
+    { const auto c = buildChord (9, Menor, 6, Triada, true);  if (chordName (c) != "G")  { std::printf ("FALLA VII\n"); return 1; } }
+    { const auto c = buildChord (9, Dorica, 4, Triada, true); if (chordName (c) != "E")  { std::printf ("FALLA V dorica\n"); return 1; } }
+    { const auto c = buildChord (9, Mayor, 4, Triada, true);  if (chordName (c) != "E")  { std::printf ("FALLA mayor intacta\n"); return 1; } }   // A mayor: E ya es mayor
+    { const auto c = buildChord (4, Frigia, 4, Triada, true); if (chordName (c) != "Bdim") { std::printf ("FALLA frigia intacta\n"); return 1; } }
+    assert (romanNumeral (9, Menor, 4, true) == "V");
+    {
+        // El arp sobre el V con "V mayor" toca G#, no G
+        arp::Settings av; av.pattern = 8; av.majorV = true; av.commonTones = false;   // Sube 1-3-5-8
+        assert (noteName (arp::noteAt (9, Menor, 4, av, 1)).rfind ("G#", 0) == 0);
+        av.majorV = false;
+        assert (noteName (arp::noteAt (9, Menor, 4, av, 1)).rfind ("G", 0) == 0 && noteName (arp::noteAt (9, Menor, 4, av, 1))[1] != '#');
+    }
+
     // add11
     expectName (9, Menor, 5, Add11, "Fadd#11");            // VI(add11) en A menor: F lidio -> #11
     expectName (9, Menor, 0, Add11, "Am(add11)");

@@ -79,6 +79,7 @@ private:
 
     juce::TextButton recordBtn { "Grabar" }, clearBtn { "Limpiar" }, saveBtn { "Guardar .mid" };
     juce::Label hint;
+    juce::TooltipWindow tooltips { this, 600 };
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> sectionAcorde, sectionVoicing, sectionRitmo, sectionArp, sectionProg;

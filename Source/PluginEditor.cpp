@@ -238,6 +238,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     combo ("scale", "Escala");
     combo ("trigOct", "Teclas de acordes");
     toggle ("thru", "Otras notas pasan");
+    toggle ("majorV", "V mayor");
+    static_cast<juce::ToggleButton*> (controls.at ("majorV")->control.get())->setTooltip ("En Menor o D\xc3\xb3rica: el v pasa a ser mayor (Em -> E, Em7 -> E7). El resto de los acordes no cambia.");
 
     // Pads
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
@@ -372,6 +374,10 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::toggle (const juce::String& id, c
 
 void ChordAdictoEditor::timerCallback()
 {
+    // "V mayor" solo tiene efecto en Menor y Dorica
+    const int scale = (int) proc.apvts.getRawParameterValue ("scale")->load();
+    controls.at ("majorV")->control->setEnabled (scale == chord::Menor || scale == chord::Dorica);
+
     for (auto& p : pads) p->repaint();
     strip.repaint();
     if (recordBtn.getToggleState() != proc.recording.load())
@@ -432,6 +438,8 @@ void ChordAdictoEditor::resized()
     place ("key", topRow.removeFromLeft (80));       topRow.removeFromLeft (gap);
     place ("scale", topRow.removeFromLeft (110));    topRow.removeFromLeft (gap);
     place ("trigOct", topRow.removeFromLeft (120));  topRow.removeFromLeft (gap * 2);
+    controls.at ("majorV")->control->setBounds (topRow.removeFromLeft (100).withTrimmedTop (16));
+    topRow.removeFromLeft (gap);
     controls.at ("thru")->control->setBounds (topRow.removeFromLeft (170).withTrimmedTop (16));
 
     area.removeFromTop (gap);

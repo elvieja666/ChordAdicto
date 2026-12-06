@@ -76,15 +76,33 @@ struct Chord
     bool flats = false;             // como se escribe el nombre
 };
 
-// Intervalo (en semitonos) del grado (degree + k) de la escala, medido desde el grado 'degree'.
-inline int diatonicInterval (int scale, int degree, int k)
+// Escala que usa cada acorde. Con "V mayor" (en Menor o Dorica) el acorde del grado V
+// toma la sensible (la 7ma subida medio tono): Em -> E, Em7 -> E7. El resto de los acordes no cambia.
+inline bool majorVApplies (int scale, int degree, bool majorV)
 {
-    const auto& st = scaleSteps (scale);
+    return majorV && degree == 4 && (scale == Menor || scale == Dorica);
+}
+
+inline std::array<int, 7> stepsFor (int scale, int degree, bool majorV)
+{
+    auto st = scaleSteps (scale);
+    if (majorVApplies (scale, degree, majorV)) st[6] = 11;
+    return st;
+}
+
+// Intervalo (en semitonos) del grado (degree + k) de la escala, medido desde el grado 'degree'.
+inline int diatonicInterval (const std::array<int, 7>& st, int degree, int k)
+{
     const int idx = degree + k;
     return st[(size_t) (idx % 7)] + 12 * (idx / 7) - st[(size_t) degree];
 }
 
-inline Chord buildChord (int key, int scale, int degree, int colour)
+inline int diatonicInterval (int scale, int degree, int k)
+{
+    return diatonicInterval (scaleSteps (scale), degree, k);
+}
+
+inline Chord buildChord (int key, int scale, int degree, int colour, bool majorV = false)
 {
     Chord c;
     degree = std::clamp (degree, 0, 6);
@@ -92,7 +110,8 @@ inline Chord buildChord (int key, int scale, int degree, int colour)
     c.flats = usesFlats (key, scale);
     c.rootPc = (key + scaleSteps (scale)[(size_t) degree]) % 12;
 
-    auto d = [&] (int k) { return diatonicInterval (scale, degree, k); };
+    const auto st = stepsFor (scale, degree, majorV);
+    auto d = [&] (int k) { return diatonicInterval (st, degree, k); };
 
     switch (colour)
     {
@@ -171,11 +190,11 @@ inline std::string chordName (const Chord& c)
 }
 
 // Numeral romano del grado, en minuscula si la triada es menor/disminuida
-inline std::string romanNumeral (int key, int scale, int degree)
+inline std::string romanNumeral (int key, int scale, int degree, bool majorV = false)
 {
     static const char* up[] = { "I", "II", "III", "IV", "V", "VI", "VII" };
     static const char* lo[] = { "i", "ii", "iii", "iv", "v", "vi", "vii" };
-    const auto t = buildChord (key, scale, degree, Triada);
+    const auto t = buildChord (key, scale, degree, Triada, majorV);
     const bool minor = has (t, 3);
     std::string s = minor ? lo[degree] : up[degree];
     if (has (t, 6) && minor) s += "\xc2\xb0";  // simbolo de grado (UTF-8)
@@ -525,6 +544,7 @@ namespace arp
         bool gap         = false;  // silencios en los pasos 5 y 13
         bool eighths     = false;  // 1/8 en vez de 1/16
         bool shortNotes  = false;  // corto (~45%) en vez de ligado
+        bool majorV      = false;  // el arp sobre el V usa la sensible (G# en A menor)
     };
 
     inline double stepBeats (const Settings& s) { return s.eighths ? 0.5 : 0.25; }
@@ -593,8 +613,8 @@ namespace arp
         const auto r = roleAt (s, step);
         if (r.role == R) return -1;
 
-        const auto& st = scaleSteps (scale);
-        const int rootPc = (key + st[(size_t) std::clamp (degree, 0, 6)]) % 12;
+        const int d = std::clamp (degree, 0, 6);
+        const int rootPc = (key + scaleSteps (scale)[(size_t) d]) % 12;
         const int bass = bassPitch (rootPc, s.reg);
         if (r.role == B) return std::clamp (bass, 0, 127);
 
@@ -602,6 +622,7 @@ namespace arp
 
         auto pitchFor = [&] (int deg, int bassNote)
         {
+            const auto st = stepsFor (scale, deg, s.majorV);
             // pasos de escala (pueden ser negativos) desde la fundamental grave
             const int idx = deg + steps;
             const int oct = (idx >= 0 ? idx / 7 : -((-idx + 6) / 7));
@@ -609,7 +630,6 @@ namespace arp
             return bassNote + st[(size_t) within] - st[(size_t) deg] + 12 * oct;
         };
 
-        const int d = std::clamp (degree, 0, 6);
         int pitch = pitchFor (d, bass);
 
         if (s.commonTones)

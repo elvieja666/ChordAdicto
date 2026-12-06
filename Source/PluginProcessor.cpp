@@ -37,6 +37,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     choice ("key",     "Tonica",  keyNames, 9);
     choice ("scale",   "Escala",  namesOf (chord::numScales, chord::scaleName), chord::Menor);
     choice ("trigOct", "Teclas",  triggerOctaves, 1);
+    toggle ("majorV",  "V mayor", false);
     toggle ("thru",    "Otras notas pasan", true);
 
     choice ("colour",  "Color", namesOf (chord::numColours, chord::colourName), chord::Triada);
@@ -106,6 +107,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.key          = (int) get ("key");
     s.scale        = (int) get ("scale");
     s.triggerBase  = 36 + 12 * (int) get ("trigOct");
+    s.majorV       = get ("majorV") > 0.5f;
     s.thru         = get ("thru") > 0.5f;
     s.globalColour = (int) get ("colour");
     for (int d = 0; d < numDegrees; ++d)
@@ -137,19 +139,20 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.arp.eighths     = get ("arpRate") > 0.5f;
     s.arp.shortNotes  = get ("arpLength") > 0.5f;
     s.arp.gap         = get ("arpGap") > 0.5f;
+    s.arp.majorV      = s.majorV;
     return s;
 }
 
 juce::String ChordAdictoProcessor::chordNameFor (int degree) const
 {
     const auto s = readSettings();
-    return chord::chordName (chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree]));
+    return chord::chordName (chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV));
 }
 
 juce::String ChordAdictoProcessor::romanFor (int degree) const
 {
     const auto s = readSettings();
-    return juce::String::fromUTF8 (chord::romanNumeral (s.key, s.scale, degree).c_str());
+    return juce::String::fromUTF8 (chord::romanNumeral (s.key, s.scale, degree, s.majorV).c_str());
 }
 
 int ChordAdictoProcessor::colourFor (int degree) const { return readSettings().colour[(size_t) degree]; }
@@ -222,7 +225,7 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     for (auto& slot : chords) if (! slot.used) { c = &slot; break; }
     if (c == nullptr) return;
 
-    const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree]);
+    const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
     const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
     const auto notes = chord::voice (ch, s.voicing, previousVoicing, &home);
 
@@ -668,7 +671,7 @@ bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
         if (deg < 0) continue;
         any = true;
 
-        const auto ch = chord::buildChord (s.key, s.scale, deg, s.colour[(size_t) deg]);
+        const auto ch = chord::buildChord (s.key, s.scale, deg, s.colour[(size_t) deg], s.majorV);
         const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
         const auto notes = chord::voice (ch, s.voicing, prev, &home);
         const double barStart = slot * barBeats, barEnd = barStart + barBeats;

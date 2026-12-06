@@ -19,6 +19,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | Sección | Control | Qué hace |
 |---|---|---|
 | Arriba | **Tónica / Escala** | Mayor, Menor, Dórica, Frigia o Menor armónica (V mayor, III aumentado y vii° disminuido: Am – F – E, Fm – Db – C). |
+| | **V mayor** | En Menor o Dórica, el v pasa a ser mayor (Em → E, Em7 → E7) y el resto de los acordes no cambia. Sirve para Am – C – G – E, donde hace falta el G del VII y el E mayor a la vez. El arpegio sobre el V también usa la sensible (G#). |
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
 | Pads | **Color** (combo de arriba) | *Global* usa el color general; si no: Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, solo para ese grado. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
 | | **Ritmo** (combo de abajo) | *Sostenido*, *Strum*, *Stab* o *Arpegio*, para cada acorde por separado. |
