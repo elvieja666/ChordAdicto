@@ -247,7 +247,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     knob ("register", "Registro");
     toggle ("open", "Abierto");
     toggle ("bass", "Bajo");
-    toggle ("voiceLead", "Voice leading");
+    combo ("leading", "Voice leading");
     knob ("strum", "Strum");
     combo ("strumDir", juce::CharPointer_UTF8 ("Direcci\xc3\xb3n"));
     combo ("pattern", juce::CharPointer_UTF8 ("Patr\xc3\xb3n stab"));
@@ -448,9 +448,10 @@ void ChordAdictoEditor::resized()
         place ("voices", r.removeFromLeft (80));
         place ("register", r.removeFromLeft (80));
         r.removeFromLeft (gap);
-        const int h = r.getHeight() / 3;
-        for (auto id : { "open", "bass", "voiceLead" })
-            controls.at (id)->control->setBounds (r.removeFromTop (h));
+        controls.at ("open")->control->setBounds (r.removeFromTop (22));
+        controls.at ("bass")->control->setBounds (r.removeFromTop (22));
+        r.removeFromTop (4);
+        place ("leading", r.removeFromTop (42));
     }
     {
         auto r = sectionRitmo.reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (8);

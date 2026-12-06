@@ -36,9 +36,16 @@ int main()
     expectName (0, Mayor, 0, Power, "C5");
     assert (romanNumeral (0, Mayor, 6) == "vii\xc2\xb0");
     assert (romanNumeral (9, Menor, 2) == "III");
+    // Sostenidos o bemoles segun la tonalidad
+    expectName (4, Mayor, 2, Triada, "G#m");     // E mayor
+    expectName (9, Mayor, 6, Triada, "G#dim");   // A mayor
+    expectName (5, Mayor, 3, Triada, "Bb");      // F mayor
+    expectName (0, Menor, 2, Triada, "Eb");      // C menor
+    expectName (2, Frigia, 1, Triada, "Eb");     // D frigio
 
-    // Voicings: progresion Am F C G en A menor con voice leading
+    // Voicings: progresion Am F C G en A menor con voice leading libre
     VoicingSettings s;   // 4 voces, centro 60, bajo
+    s.leading = LeadFree;
     std::vector<int> prev;
     int degs[] = { 0, 5, 2, 6, 0 };
     for (int d : degs)
@@ -54,6 +61,46 @@ int main()
         assert (v.front() % 12 == c.rootPc);    // bajo = fundamental
     }
 
+    // Modo Fijo: un acorde suena siempre igual, sin importar de donde venga
+    for (int key = 0; key < 12; ++key)
+        for (int sc = 0; sc < numScales; ++sc)
+            for (int col : { (int) Triada, (int) Septima, (int) Novena })
+            {
+                VoicingSettings fs;
+                fs.leading = LeadFixed;
+                const auto home = buildChord (key, sc, 0, col);
+                std::vector<int> first[7];
+                std::vector<int> prev;
+                for (int d = 0; d < 7; ++d) first[d] = voice (buildChord (key, sc, d, col), fs, prev, &home);
+                for (int a = 0; a < 7; ++a)
+                    for (int b = 0; b < 7; ++b)
+                    {
+                        voice (buildChord (key, sc, b, col), fs, prev, &home);
+                        assert (voice (buildChord (key, sc, a, col), fs, prev, &home) == first[a]);
+                    }
+                // y los acordes quedan cerca entre si (voces de arriba)
+                for (int a = 0; a < 7; ++a)
+                {
+                    std::vector<int> va (first[a].begin() + 1, first[a].end()), vh (first[0].begin() + 1, first[0].end());
+                    assert (motion (va, vh) <= 24.0);
+                }
+            }
+
+    // Bajo: siempre en la misma franja (no salta de octava)
+    for (int mode : { (int) LeadFixed, (int) LeadFree })
+    {
+        VoicingSettings bs; bs.leading = mode;
+        std::vector<int> prev;
+        const auto home = buildChord (9, Menor, 0, Triada);
+        int lo = 127, hi = 0;
+        for (int d : { 0, 3, 4, 0, 5, 2, 6, 0 })
+        {
+            const auto v = voice (buildChord (9, Menor, d, Triada), bs, prev, &home);
+            lo = std::min (lo, v.front()); hi = std::max (hi, v.front());
+        }
+        assert (hi - lo <= 11);
+    }
+
     // Todas las combinaciones producen notas validas
     for (int key = 0; key < 12; ++key)
         for (int sc = 0; sc < numScales; ++sc)
@@ -64,10 +111,11 @@ int main()
                             for (int bass = 0; bass < 2; ++bass)
                                 for (int centre : { 36, 60, 84 })
                                 {
-                                    VoicingSettings vs { voices, centre, open == 1, bass == 1, true };
+                                    VoicingSettings vs { voices, centre, open == 1, bass == 1, (key + d) % 3 };
                                     std::vector<int> pv { 60, 64, 67 };
                                     const auto c = buildChord (key, sc, d, col);
-                                    const auto v = voice (c, vs, pv);
+                                    const auto home = buildChord (key, sc, 0, col);
+                                    const auto v = voice (c, vs, pv, &home);
                                     assert ((int) v.size() == voices + (bass ? 1 : 0));
                                     for (int n : v) assert (n >= 0 && n <= 127);
                                     (void) chordName (c);

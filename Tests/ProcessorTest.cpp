@@ -80,6 +80,30 @@ int main()
         check (out.front().t == 100, "suena en el momento justo");
     }
 
+    // 1b) Voice leading Fijo: ir al segundo acorde y volver suena igual que la primera vez
+    {
+        auto notesOf = [] (const std::vector<Ev>& ev)
+        {
+            std::vector<int> n;
+            for (auto& e : ev) if (e.m.isNoteOn()) n.push_back (e.m.getNoteNumber());
+            std::sort (n.begin(), n.end());
+            return n;
+        };
+        auto play = [&] (int key)
+        {
+            return notesOf (run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, key, (juce::uint8) 100) },
+                                           { clock + 2000, juce::MidiMessage::noteOff (1, key) } }, 6, clock));
+        };
+        bool same = true;
+        for (int second : { 50, 52, 53, 55, 57, 59 })   // D2, E2, F2, G2, A2, B2
+        {
+            const auto first = play (48);
+            play (second);
+            same &= play (48) == first;
+        }
+        check (same, "Fijo: volver al primer acorde suena igual");
+    }
+
     // 2) Otra nota fuera de la octava pasa tal cual; negra de la octava no suena
     {
         auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 72, (juce::uint8) 80) },

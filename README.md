@@ -26,8 +26,8 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | Voicing | **Voces** | 3, 4 o 5 voces (sin contar el bajo). |
 | | **Registro** | Alrededor de qué nota se ubican los acordes. |
 | | **Abierto** | Voicing abierto (drop 2): más aire entre las voces. |
-| | **Bajo** | Agrega la fundamental abajo. |
-| | **Voice leading** | Cada acorde busca la inversión más cercana al anterior: sin saltos. Apagado = posición fundamental. |
+| | **Bajo** | Agrega la fundamental abajo, siempre en la misma franja (una octava debajo del registro), sin saltos de octava. |
+| | **Voice leading** | *Fijo* (por defecto): cada acorde tiene siempre el mismo voicing, elegido lo más cerca posible del acorde de tónica. Si vas a otro acorde y volvés, suena igual. *Libre*: cada acorde busca la inversión más cercana al anterior, así que el mismo acorde puede sonar distinto según de dónde venga. *Apagado*: posición fundamental. |
 | Ritmo | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
 | | **Patrón stab** | Negras, Corcheas, Semicorcheas, Contratiempo house, Dembow 3-3-2, Perreo, Piano house (2 compases), Síncopa. |
 | | **Gate / Swing** | Largo de cada golpe y swing de las semicorcheas. |

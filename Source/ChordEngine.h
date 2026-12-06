@@ -35,10 +35,19 @@ inline const std::array<int, 7>& scaleSteps (int s)
     return steps[(size_t) std::clamp (s, 0, (int) numScales - 1)];
 }
 
-inline const char* pcName (int pc)
+inline const char* pcName (int pc, bool flats = false)
 {
-    static const char* names[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-    return names[((pc % 12) + 12) % 12];
+    static const char* sharps[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    static const char* bemol[]  = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+    return (flats ? bemol : sharps)[((pc % 12) + 12) % 12];
+}
+
+// La escala se escribe con bemoles si su tonalidad mayor relativa es F, Bb, Eb, Ab o Db
+inline bool usesFlats (int key, int scale)
+{
+    static const int toMajor[] = { 0, 3, 10, 8 };   // Mayor, Menor, Dorica, Frigia -> mayor relativa
+    const int major = (key + toMajor[std::clamp (scale, 0, 3)]) % 12;
+    return major == 5 || major == 10 || major == 3 || major == 8 || major == 1;
 }
 
 // Nombre de nota como en Logic (C3 = 60)
@@ -63,6 +72,7 @@ struct Chord
     int rootPc = 0;                 // 0..11
     std::vector<int> intervals;     // semitonos desde la fundamental, ascendentes
     int colour = Triada;
+    bool flats = false;             // como se escribe el nombre
 };
 
 // Intervalo (en semitonos) del grado (degree + k) de la escala, medido desde el grado 'degree'.
@@ -78,6 +88,7 @@ inline Chord buildChord (int key, int scale, int degree, int colour)
     Chord c;
     degree = std::clamp (degree, 0, 6);
     c.colour = colour;
+    c.flats = usesFlats (key, scale);
     c.rootPc = (key + scaleSteps (scale)[(size_t) degree]) % 12;
 
     auto d = [&] (int k) { return diatonicInterval (scale, degree, k); };
@@ -107,7 +118,7 @@ inline bool has (const Chord& c, int semis)
 
 inline std::string chordName (const Chord& c)
 {
-    const std::string root = pcName (c.rootPc);
+    const std::string root = pcName (c.rootPc, c.flats);
 
     if (c.colour == Sus2)  return root + "sus2";
     if (c.colour == Sus4)  return root + "sus4";
@@ -165,13 +176,26 @@ inline std::string romanNumeral (int key, int scale, int degree)
 // ---------------------------------------------------------------------------
 //  Voicings
 // ---------------------------------------------------------------------------
+// Voice leading:
+//  Apagado: posicion fundamental, cerca del registro.
+//  Fijo:    cada acorde tiene siempre el mismo voicing, elegido lo mas cerca posible
+//           del acorde de tonica. Ir y volver entre dos acordes suena siempre igual.
+//  Libre:   cada acorde busca la inversion mas cercana al anterior (depende del orden).
+enum Leading { LeadOff = 0, LeadFixed, LeadFree, numLeadings };
+
+inline const char* leadingName (int l)
+{
+    static const char* names[] = { "Apagado", "Fijo", "Libre" };
+    return names[std::clamp (l, 0, (int) numLeadings - 1)];
+}
+
 struct VoicingSettings
 {
     int  voices      = 4;      // 3..5
     int  centre      = 60;     // registro: nota central de los acordes
     bool open        = false;  // abierto (drop 2)
     bool bass        = true;   // fundamental una octava abajo
-    bool voiceLead   = true;   // buscar la inversion mas cercana al acorde anterior
+    int  leading     = 1;      // Leading: Apagado, Fijo o Libre
 };
 
 // Notas de las voces (sin bajo) relativas a la fundamental (clase de altura con rol).
@@ -256,17 +280,14 @@ inline double motion (const std::vector<int>& a, const std::vector<int>& b)
     return oneWay (a, b) + oneWay (b, a);
 }
 
-// Devuelve las notas MIDI (ordenadas, el bajo primero si esta activo).
-// 'previous' son las voces del acorde anterior (sin bajo); se actualiza.
-inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::vector<int>& previous)
+// Todos los voicings posibles (inversiones x octavas) dentro del rango MIDI util.
+inline std::vector<std::vector<int>> candidates (const Chord& c, const VoicingSettings& s, bool rootPositionOnly)
 {
     const int voices = std::clamp (s.voices, 3, 5);
     const auto pcs = selectTones (c, voices, s.bass);
+    std::vector<std::vector<int>> out;
 
-    std::vector<int> best;
-    double bestScore = std::numeric_limits<double>::max();
-
-    const size_t rotations = (s.voiceLead && ! previous.empty()) ? pcs.size() : 1;
+    const size_t rotations = rootPositionOnly ? 1 : pcs.size();
     for (size_t r = 0; r < rotations; ++r)
     {
         auto base = closeStack (pcs, r, voices);
@@ -276,31 +297,90 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
         {
             std::vector<int> v;
             for (int x : base) v.push_back (x + c.rootPc + 12 * oct);
-            if (v.front() < 24 || v.back() > 108) continue;
-
-            const double distCentre = std::abs (meanOf (v) - (double) s.centre);
-
-            double score = distCentre;
-            if (rotations > 1)   // movimiento minimo, sin alejarse del registro elegido
-                score = motion (v, previous) + 0.6 * distCentre + (distCentre > 7.0 ? 100.0 : 0.0);
-
-            if (score < bestScore) { bestScore = score; best = v; }
+            if (v.front() >= 24 && v.back() <= 108)
+                out.push_back (std::move (v));
         }
     }
+    return out;
+}
 
-    if (best.empty())  // no deberia pasar, por las dudas
-        best = closeStack (pcs, 0, voices);
+// El voicing mas centrado en el registro
+inline std::vector<int> mostCentred (const std::vector<std::vector<int>>& cands, int centre)
+{
+    std::vector<int> best;
+    double bestScore = std::numeric_limits<double>::max();
+    for (auto& v : cands)
+    {
+        const double d = std::abs (meanOf (v) - (double) centre);
+        if (d < bestScore - 1e-9) { bestScore = d; best = v; }
+    }
+    return best;
+}
+
+// El voicing con menos movimiento respecto de 'ref', sin alejarse del registro
+inline std::vector<int> closestTo (const std::vector<std::vector<int>>& cands, const std::vector<int>& ref, int centre)
+{
+    std::vector<int> best;
+    double bestScore = std::numeric_limits<double>::max();
+    for (auto& v : cands)
+    {
+        const double d = std::abs (meanOf (v) - (double) centre);
+        const double score = motion (v, ref) + 0.6 * d + (d > 7.0 ? 100.0 : 0.0);
+        if (score < bestScore - 1e-9) { bestScore = score; best = v; }
+    }
+    return best;
+}
+
+// Bajo: siempre la fundamental en la misma franja (una octava, debajo del registro), sin saltos de octava
+inline int bassNote (const Chord& c, int centre, int lowestVoice)
+{
+    const int lo = centre - 21;                  // con registro C3: de Eb1 a D2
+    int b = lo + ((c.rootPc - lo) % 12 + 12) % 12;
+    if (b > lowestVoice - 3) b -= 12;            // que no pise las voces
+    return std::clamp (b, 0, 127);
+}
+
+// Devuelve las notas MIDI (ordenadas, el bajo primero si esta activo).
+// 'previous' son las voces del ultimo acorde (sin bajo): lo usa el modo Libre y se actualiza.
+// 'home' es el acorde de tonica: lo usa el modo Fijo.
+inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::vector<int>& previous,
+                               const Chord* home = nullptr)
+{
+    std::vector<int> best;
+
+    switch (s.leading)
+    {
+        case LeadFixed:
+            if (home != nullptr)
+            {
+                const auto homeVoicing = mostCentred (candidates (*home, s, false), s.centre);
+                best = closestTo (candidates (c, s, false), homeVoicing, s.centre);
+            }
+            else
+            {
+                best = mostCentred (candidates (c, s, false), s.centre);
+            }
+            break;
+
+        case LeadFree:
+            best = previous.empty() ? mostCentred (candidates (c, s, true), s.centre)
+                                    : closestTo (candidates (c, s, false), previous, s.centre);
+            break;
+
+        case LeadOff:
+        default:
+            best = mostCentred (candidates (c, s, true), s.centre);
+            break;
+    }
+
+    if (best.empty())   // no deberia pasar, por las dudas
+        best = closeStack (selectTones (c, std::clamp (s.voices, 3, 5), s.bass), 0, std::clamp (s.voices, 3, 5));
 
     previous = best;
 
     std::vector<int> out;
     if (s.bass)
-    {
-        const int lowest = best.front();
-        int b = c.rootPc + 12 * 2;                    // desde C0 (24)
-        while (b + 12 <= lowest - 5) b += 12;
-        out.push_back (std::clamp (b, 0, 127));
-    }
+        out.push_back (bassNote (c, s.centre, best.front()));
     for (int x : best) out.push_back (std::clamp (x, 0, 127));
     std::sort (out.begin(), out.end());
     return out;

@@ -55,7 +55,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return String (chord::noteName (v)); })));
     toggle ("open",      "Abierto", false);
     toggle ("bass",      "Bajo", true);
-    toggle ("voiceLead", "Voice leading", true);
+    choice ("leading",   "Voice leading", namesOf (chord::numLeadings, chord::leadingName), chord::LeadFixed);
 
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "strum", 1 }, "Strum",
         NormalisableRange<float> (5.0f, 150.0f, 1.0f), 30.0f, AudioParameterFloatAttributes().withLabel ("ms")
@@ -105,7 +105,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.voicing.centre    = (int) get ("register");
     s.voicing.open      = get ("open") > 0.5f;
     s.voicing.bass      = get ("bass") > 0.5f;
-    s.voicing.voiceLead = get ("voiceLead") > 0.5f;
+    s.voicing.leading   = (int) get ("leading");
     s.strumMs   = get ("strum");
     s.strumDown = get ("strumDir") > 0.5f;
     s.pattern   = juce::jlimit (0, (int) chord::patterns().size() - 1, (int) get ("pattern"));
@@ -199,7 +199,8 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     if (c == nullptr) return;
 
     const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree]);
-    const auto notes = chord::voice (ch, s.voicing, previousVoicing);
+    const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
+    const auto notes = chord::voice (ch, s.voicing, previousVoicing, &home);
 
     *c = ActiveChord {};
     c->used = true;
@@ -553,7 +554,8 @@ bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
         any = true;
 
         const auto ch = chord::buildChord (s.key, s.scale, deg, s.colour[(size_t) deg]);
-        const auto notes = chord::voice (ch, s.voicing, prev);
+        const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
+        const auto notes = chord::voice (ch, s.voicing, prev, &home);
         const double barStart = slot * barBeats, barEnd = barStart + barBeats;
         const int rhythm = s.rhythm[(size_t) deg];
 
