@@ -16,11 +16,11 @@ namespace chord
 // ---------------------------------------------------------------------------
 //  Escalas
 // ---------------------------------------------------------------------------
-enum Scale { Mayor = 0, Menor, Dorica, Frigia, numScales };
+enum Scale { Mayor = 0, Menor, Dorica, Frigia, MenorArmonica, numScales };
 
 inline const char* scaleName (int s)
 {
-    static const char* names[] = { "Mayor", "Menor", "Dorica", "Frigia" };
+    static const char* names[] = { "Mayor", "Menor", "D\xc3\xb3rica", "Frigia", "Menor arm\xc3\xb3nica" };
     return names[std::clamp (s, 0, (int) numScales - 1)];
 }
 
@@ -31,6 +31,7 @@ inline const std::array<int, 7>& scaleSteps (int s)
         { 0, 2, 3, 5, 7, 8, 10 },  // Menor natural
         { 0, 2, 3, 5, 7, 9, 10 },  // Dorica
         { 0, 1, 3, 5, 7, 8, 10 },  // Frigia
+        { 0, 2, 3, 5, 7, 8, 11 },  // Menor armonica (V mayor, vii disminuido)
     }};
     return steps[(size_t) std::clamp (s, 0, (int) numScales - 1)];
 }
@@ -45,8 +46,8 @@ inline const char* pcName (int pc, bool flats = false)
 // La escala se escribe con bemoles si su tonalidad mayor relativa es F, Bb, Eb, Ab o Db
 inline bool usesFlats (int key, int scale)
 {
-    static const int toMajor[] = { 0, 3, 10, 8 };   // Mayor, Menor, Dorica, Frigia -> mayor relativa
-    const int major = (key + toMajor[std::clamp (scale, 0, 3)]) % 12;
+    static const int toMajor[] = { 0, 3, 10, 8, 3 };   // Mayor, Menor, Dorica, Frigia, Menor armonica -> mayor relativa
+    const int major = (key + toMajor[std::clamp (scale, 0, (int) numScales - 1)]) % 12;
     return major == 5 || major == 10 || major == 3 || major == 8 || major == 1;
 }
 
@@ -59,11 +60,11 @@ inline std::string noteName (int n)
 // ---------------------------------------------------------------------------
 //  Colores de acorde (pocos y que siempre suenan)
 // ---------------------------------------------------------------------------
-enum Colour { Triada = 0, Septima, Add9, Sus2, Sus4, Novena, Power, numColours };
+enum Colour { Triada = 0, Septima, Add9, Sus2, Sus4, Novena, Power, Add11, numColours };
 
 inline const char* colourName (int c)
 {
-    static const char* names[] = { "Triada", "7ma", "add9", "sus2", "sus4", "9na", "Power" };
+    static const char* names[] = { "Tr\xc3\xad" "ada", "7ma", "add9", "sus2", "sus4", "9na", "Power", "add11" };
     return names[std::clamp (c, 0, (int) numColours - 1)];
 }
 
@@ -101,6 +102,7 @@ inline Chord buildChord (int key, int scale, int degree, int colour)
         case Sus4:    c.intervals = { 0, 5, 7 };                       break;
         case Novena:  c.intervals = { 0, d (2), d (4), d (6), d (8) }; break;
         case Power:   c.intervals = { 0, 7, 12 };                      break;
+        case Add11:   c.intervals = { 0, d (2), d (4), d (10) };       break;
         case Triada:
         default:      c.intervals = { 0, d (2), d (4) };               break;
     }
@@ -133,6 +135,13 @@ inline std::string chordName (const Chord& c)
 
     if (c.colour == Triada)
         return root + triad;
+
+    if (c.colour == Add11)
+    {
+        const int eleventh = c.intervals.back() - 12;   // 5 = 11, 6 = #11, 4 = b11
+        const std::string ext = eleventh == 6 ? "add#11" : (eleventh == 4 ? "addb11" : "add11");
+        return root + (triad.empty() ? ext : triad + "(" + ext + ")");
+    }
 
     // Novena (natural o b9) segun la escala
     const int ninth = c.intervals.back() - 12;   // 1 = b9, 2 = 9
@@ -170,6 +179,7 @@ inline std::string romanNumeral (int key, int scale, int degree)
     const bool minor = has (t, 3);
     std::string s = minor ? lo[degree] : up[degree];
     if (has (t, 6) && minor) s += "\xc2\xb0";  // simbolo de grado (UTF-8)
+    if (has (t, 8) && ! minor) s += "+";         // aumentado (III+ de la menor armonica)
     return s;
 }
 

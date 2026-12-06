@@ -18,9 +18,9 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 
 | Sección | Control | Qué hace |
 |---|---|---|
-| Arriba | **Tónica / Escala** | Mayor, Menor, Dórica o Frigia. |
+| Arriba | **Tónica / Escala** | Mayor, Menor, Dórica, Frigia o Menor armónica (V mayor, III aumentado y vii° disminuido: Am – F – E, Fm – Db – C). |
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
-| Pads | **Color** (combo de arriba) | *Global* usa el color general; si no: Tríada, 7ma, add9, sus2, sus4, 9na o Power, solo para ese grado. |
+| Pads | **Color** (combo de arriba) | *Global* usa el color general; si no: Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, solo para ese grado. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
 | | **Ritmo** (combo de abajo) | *Sostenido*, *Strum*, *Stab* o *Arpegio*, para cada acorde por separado. |
 | Acorde | **Color general** | El color de todos los pads que están en *Global*. |
 | Voicing | **Voces** | 3, 4 o 5 voces (sin contar el bajo). |

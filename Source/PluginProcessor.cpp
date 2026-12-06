@@ -9,7 +9,7 @@ namespace
     juce::StringArray namesOf (int count, const char* (*fn) (int))
     {
         juce::StringArray s;
-        for (int i = 0; i < count; ++i) s.add (fn (i));
+        for (int i = 0; i < count; ++i) s.add (juce::String::fromUTF8 (fn (i)));
         return s;
     }
 

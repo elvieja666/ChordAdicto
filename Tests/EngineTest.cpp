@@ -36,6 +36,23 @@ int main()
     expectName (0, Mayor, 0, Power, "C5");
     assert (romanNumeral (0, Mayor, 6) == "vii\xc2\xb0");
     assert (romanNumeral (9, Menor, 2) == "III");
+    // Menor armonica (A): V mayor, III aumentado, vii disminuido
+    expectName (9, MenorArmonica, 0, Triada,  "Am");
+    expectName (9, MenorArmonica, 2, Triada,  "Caug");
+    expectName (9, MenorArmonica, 4, Triada,  "E");
+    expectName (9, MenorArmonica, 4, Septima, "E7");
+    expectName (9, MenorArmonica, 6, Triada,  "G#dim");
+    expectName (9, MenorArmonica, 6, Septima, "G#dim7");
+    expectName (9, MenorArmonica, 0, Septima, "Am(maj7)");
+    expectName (5, MenorArmonica, 4, Triada,  "C");        // F menor armonica: Fm - Db - C
+    expectName (5, MenorArmonica, 5, Triada,  "Db");
+    assert (romanNumeral (9, MenorArmonica, 2) == "III+");
+    assert (romanNumeral (9, MenorArmonica, 4) == "V");
+    // add11
+    expectName (9, Menor, 5, Add11, "Fadd#11");            // VI(add11) en A menor: F lidio -> #11
+    expectName (9, Menor, 0, Add11, "Am(add11)");
+    expectName (0, Mayor, 4, Add11, "Gadd11");
+
     // Sostenidos o bemoles segun la tonalidad
     expectName (4, Mayor, 2, Triada, "G#m");     // E mayor
     expectName (9, Mayor, 6, Triada, "G#dim");   // A mayor
