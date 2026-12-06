@@ -1,0 +1,87 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include "PluginProcessor.h"
+
+// Un pad por grado: se toca con el mouse y se ilumina cuando suena.
+class ChordPad : public juce::Component
+{
+public:
+    ChordPad (ChordAdictoProcessor&, int degree);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    ChordAdictoProcessor& proc;
+    const int degree;
+    bool pressed = false;
+};
+
+// Franja de la progresion: un casillero por compas. Click = elegir casillero,
+// click derecho = vaciarlo, arrastrar = llevar el MIDI a la pista.
+class ProgressionStrip : public juce::Component
+{
+public:
+    explicit ProgressionStrip (ChordAdictoProcessor&);
+    void paint (juce::Graphics&) override;
+    void mouseEnter (const juce::MouseEvent&) override { hover = true;  repaint(); }
+    void mouseExit  (const juce::MouseEvent&) override { hover = false; repaint(); }
+    void mouseDrag  (const juce::MouseEvent&) override;
+    void mouseUp    (const juce::MouseEvent&) override;
+
+    static juce::File makeExportFile();
+
+private:
+    ChordAdictoProcessor& proc;
+    bool hover = false, dragging = false;
+    juce::Rectangle<float> slotArea() const;
+    int slotAt (juce::Point<float>) const;
+};
+
+// ============================================================================
+class ChordAdictoEditor : public juce::AudioProcessorEditor,
+                          private juce::Timer
+{
+public:
+    explicit ChordAdictoEditor (ChordAdictoProcessor&);
+    ~ChordAdictoEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
+    struct Labeled
+    {
+        std::unique_ptr<juce::Label> label;
+        std::unique_ptr<juce::Component> control;
+        std::unique_ptr<SliderAttachment> sa;
+        std::unique_ptr<ComboAttachment> ca;
+        std::unique_ptr<ButtonAttachment> ba;
+    };
+
+    Labeled& combo  (const juce::String& id, const juce::String& label);
+    Labeled& knob   (const juce::String& id, const juce::String& label);
+    Labeled& toggle (const juce::String& id, const juce::String& label);
+    void timerCallback() override;
+
+    ChordAdictoProcessor& proc;
+    juce::LookAndFeel_V4 lnf;
+
+    std::map<juce::String, std::unique_ptr<Labeled>> controls;
+    std::vector<std::unique_ptr<ChordPad>> pads;
+    ProgressionStrip strip;
+
+    juce::TextButton recordBtn { "Grabar" }, clearBtn { "Limpiar" }, saveBtn { "Guardar .mid" };
+    juce::Label hint;
+    std::unique_ptr<juce::FileChooser> chooser;
+
+    juce::Rectangle<int> sectionAcorde, sectionVoicing, sectionRitmo, sectionProg;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordAdictoEditor)
+};

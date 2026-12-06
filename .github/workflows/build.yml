@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  JUCE_VERSION: 8.0.4
+
+jobs:
+  tests:
+    name: Tests del motor de acordes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y correr
+        run: |
+          g++ -std=c++17 -Wall -Wextra -ISource Tests/EngineTest.cpp -o engine_test
+          ./engine_test
+
+  macos:
+    name: macOS (AU + VST3, universal)
+    runs-on: macos-14
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar JUCE
+        run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
+
+      - name: Configurar
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCHORDADICTO_COPY_AFTER_BUILD=OFF
+
+      - name: Compilar
+        run: cmake --build build --config Release --target ChordAdicto_AU ChordAdicto_VST3 -j 4
+
+      - name: Firmar (ad-hoc)
+        run: |
+          set -e
+          AU=$(find build -name "ChordAdicto.component" -type d | head -1)
+          VST=$(find build -name "ChordAdicto.vst3" -type d | head -1)
+          codesign --force --deep --sign - "$AU"
+          codesign --force --deep --sign - "$VST"
+          echo "AU=$AU" >> "$GITHUB_ENV"
+          echo "VST=$VST" >> "$GITHUB_ENV"
+
+      - name: Validar el AU (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$AU" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -a | grep -i "O6mu" || true
+          auval -v aumi Chad O6mu
+
+      - name: Empaquetar
+        run: |
+          set -e
+          mkdir -p dist
+          cp -R "$AU" "$VST" dist/
+          cp README.md dist/
+          cat > dist/INSTALAR.txt <<'EOF'
+          1. Copiá ChordAdicto.component a:  ~/Library/Audio/Plug-Ins/Components/
+             Copiá ChordAdicto.vst3 a:       ~/Library/Audio/Plug-Ins/VST3/
+          2. Abrí Terminal y pegá (quita el bloqueo de macOS a archivos descargados):
+             xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/ChordAdicto.component ~/Library/Audio/Plug-Ins/VST3/ChordAdicto.vst3
+          3. Abrí Logic → MIDI FX → Audio Units → 0600musica → Chord Adicto
+             (si no aparece: Logic Pro → Ajustes → Plug-in Manager → Reset & Rescan Selection)
+          EOF
+          cd dist && ditto -c -k --keepParent . ../ChordAdicto-macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChordAdicto-macOS
+          path: ChordAdicto-macOS.zip
+
+      - name: Publicar release (en tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ChordAdicto-macOS.zip
