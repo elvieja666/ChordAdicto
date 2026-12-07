@@ -48,7 +48,7 @@ Cualquier pad puede ir en **Arpegio**. El arpegiador es una **grilla de hasta 32
 
 La grilla arranca con 16 pasos en la fundamental (también *Funciones → Reiniciar*), para armar el patrón desde ahí. Los patrones guardados (presets) se van a sumar más adelante.
 
-Colores: naranja = fundamental grave, violeta = notas de la octava de arriba, azul = notas de la octava de abajo, verde = acorde, gris = el resto, borde vacío = paso apagado.
+Colores: cada paso se pinta según la altura de su nota, con una escala de 5 colores de grave a agudo: azul, celeste, verde, naranja y rosa (los modificadores de octava también cuentan). Blanco = acorde entero; borde vacío = paso apagado.
 
 | Control | Qué hace |
 |---|---|
