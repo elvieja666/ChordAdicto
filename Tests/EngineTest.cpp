@@ -139,6 +139,29 @@ int main()
                 }
             }
 
+    // Voice leading apagado: del i al VII siempre suben (sin saltar de octava a mitad de camino)
+    for (int key = 0; key < 12; ++key)
+        for (int sc = 0; sc < numScales; ++sc)
+            for (int col : { (int) Triada, (int) Septima, (int) Novena })
+            {
+                VoicingSettings os; os.leading = LeadOff;
+                const auto home = buildChord (key, sc, 0, col);
+                double lastMean = -1;
+                for (int d = 0; d < 7; ++d)
+                {
+                    std::vector<int> prev;
+                    const auto v = voice (buildChord (key, sc, d, col), os, prev, &home);
+                    const double m = v.front();                   // el bajo (la fundamental)
+                    if (! (m > lastMean)) { std::printf ("FALLA off: key %d escala %d color %d grado %d\n", key, sc, col, d); return 1; }
+                    if (d == 0) assert (std::abs (meanOf (prev) - 60.0) <= 6.5);   // el i centrado en el registro
+                    {
+                        const auto c = buildChord (key, sc, d, col);
+                        assert (v.front() % 12 == c.rootPc && v.front() < prev.front());   // bajo = fundamental, debajo de las voces
+                    }
+                    lastMean = m;
+                }
+            }
+
     // Bajo: siempre en la misma franja (no salta de octava)
     for (int mode : { (int) LeadFixed, (int) LeadFree })
     {

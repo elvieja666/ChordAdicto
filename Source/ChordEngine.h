@@ -361,6 +361,33 @@ inline std::vector<int> closestTo (const std::vector<std::vector<int>>& cands, c
     return best;
 }
 
+// Voicing en posicion fundamental con la fundamental en una altura dada (nota MIDI)
+inline std::vector<int> rootPositionAt (const Chord& c, const VoicingSettings& s, int rootPitch)
+{
+    const int voices = std::clamp (s.voices, 3, 5);
+    auto base = closeStack (selectTones (c, voices, s.bass), 0, voices);
+    if (s.open) dropTwo (base);
+    std::vector<int> v;
+    for (int x : base) v.push_back (x + rootPitch);
+    return v;
+}
+
+// Altura de la fundamental del voicing en posicion fundamental mas centrado en el registro
+inline int centredRootPitch (const Chord& c, const VoicingSettings& s)
+{
+    int best = c.rootPc + 48;
+    double bestDist = std::numeric_limits<double>::max();
+    for (int oct = -2; oct <= 10; ++oct)
+    {
+        const int root = c.rootPc + 12 * oct;
+        const auto v = rootPositionAt (c, s, root);
+        if (v.front() < 24 || v.back() > 108) continue;
+        const double d = std::abs (meanOf (v) - (double) s.centre);
+        if (d < bestDist - 1e-9) { bestDist = d; best = root; }
+    }
+    return best;
+}
+
 // Bajo: siempre la fundamental en la misma franja (una octava, debajo del registro), sin saltos de octava
 inline int bassNote (const Chord& c, int centre, int lowestVoice)
 {
@@ -377,6 +404,7 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
                                const Chord* home = nullptr)
 {
     std::vector<int> best;
+    int offBass = -1;   // con voice leading apagado: el bajo una octava abajo de la fundamental
 
     switch (s.leading)
     {
@@ -399,7 +427,18 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
 
         case LeadOff:
         default:
-            best = mostCentred (candidates (c, s, true), s.centre);
+            // Posicion fundamental, ordenados como en el teclado: el i centrado en el registro
+            // y cada grado por encima del i (del i al VII suben sin saltar)
+            if (home != nullptr)
+            {
+                const int homeRoot = centredRootPitch (*home, s);
+                const int root = homeRoot + ((c.rootPc - home->rootPc) % 12 + 12) % 12;
+                best = rootPositionAt (c, s, root);
+                if (best.front() < 0 || best.back() > 127) best.clear();
+                else offBass = root - 12;
+            }
+            if (best.empty())
+                best = mostCentred (candidates (c, s, true), s.centre);
             break;
     }
 
@@ -410,7 +449,7 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
 
     std::vector<int> out;
     if (s.bass)
-        out.push_back (bassNote (c, s.centre, best.front()));
+        out.push_back (offBass >= 0 ? std::clamp (offBass, 0, 127) : bassNote (c, s.centre, best.front()));
     for (int x : best) out.push_back (std::clamp (x, 0, 127));
     std::sort (out.begin(), out.end());
     return out;
