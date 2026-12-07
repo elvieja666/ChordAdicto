@@ -447,7 +447,8 @@ int ChordAdictoProcessor::arpHits (const Settings& s, int degree, const std::vec
 
     const int colour = s.colour[(size_t) degree];
     const int octaveShift = 12 * (int) ((k / len) % s.arpOctaves);   // Octavas: cada vuelta, una octava mas arriba
-    const int base = chord::arp::pitchForTone (s.key, s.scale, degree, s.arp, st.tone, colour);
+    const int tone = chord::arp::snapToChord (st.tone, colour);   // solo notas del acorde
+    const int base = chord::arp::pitchForTone (s.key, s.scale, degree, s.arp, tone, colour);
     const int n = chord::arp::hitsFor (st, base, chordNotes, s.arpStepBeats, out, maxOut);
     for (int i = 0; i < n; ++i) out[i].note = juce::jlimit (0, 127, out[i].note + octaveShift);
     return n;

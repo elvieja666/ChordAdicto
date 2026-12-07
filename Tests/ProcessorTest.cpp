@@ -276,11 +276,13 @@ int main()
             const auto base = clock;
             auto out = holdBars (2.0);
             auto ons = notesOn (out);
-            arp::Settings a5; a5.pattern = 3; a5.melody = 2; a5.top = 2; a5.reg = 2;
+            arp::Settings play; play.reg = 2;
             bool same = ons.size() >= 32, onGrid = true;
             for (int i = 0; same && i < 32; ++i)
             {
-                same &= ons[(size_t) i].second == arp::noteAt (9, chord::Menor, 0, a5, i);
+                const int tone = arp::snapToChord (p.getArpStep (i).tone, p.colourOf (0));
+                same &= ons[(size_t) i].second == arp::pitchForTone (9, chord::Menor, 0, play, tone, p.colourOf (0));
+                same &= arp::toneInChord (tone, p.colourOf (0));
                 const double steps = (ons[(size_t) i].first - base) / 6000.0;
                 onGrid &= std::abs (steps - std::round (steps)) < 0.002;
             }

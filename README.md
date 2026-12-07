@@ -59,7 +59,7 @@ Colores: naranja = fundamental grave, violeta = notas de la octava de arriba, az
 | **Latch** | El arp sigue sonando al soltar la tecla, hasta que tocás otro acorde o apagás el Latch. |
 | **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados, Todos cortos, Reiniciar. |
 
-El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na), con **sus4** la 4ta y con **Power** la 5ta. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla. Mientras suena, la grilla marca el paso que está tocando.
+El arpegio toca **solo notas del acorde**: si un paso tiene una nota que el acorde no tiene (por ejemplo una 6ta en una tríada, o una nota de un patrón de referencia), suena la nota del acorde más cercana, y la grilla la muestra así. El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na), con **sus4** la 4ta y con **Power** la 5ta. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla. Mientras suena, la grilla marca el paso que está tocando.
 
 Los stabs siguen el tempo del proyecto. Con el transporte parado, el patrón arranca cuando tocás.
 

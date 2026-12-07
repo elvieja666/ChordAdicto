@@ -801,6 +801,19 @@ namespace arp
         return t;
     }
 
+    // La nota del acorde mas cercana (en pasos de escala). Si empata, la de abajo.
+    // El arp solo toca notas del acorde: lo que no pertenece se lleva a la mas cercana.
+    inline int snapToChord (int tone, int colour)
+    {
+        if (toneInChord (tone, colour)) return tone;
+        for (int d = 1; d <= 7; ++d)
+        {
+            if (toneInChord (tone - d, colour)) return tone - d;
+            if (toneInChord (tone + d, colour)) return tone + d;
+        }
+        return tone;
+    }
+
     // Mueve 'tone' 'delta' lugares dentro de las notas del acorde
     inline int stepChordTone (int tone, int delta, int colour)
     {

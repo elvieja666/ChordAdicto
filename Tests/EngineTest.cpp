@@ -297,7 +297,11 @@ int main()
         assert (! toneInChord (6, Triada) && toneInChord (13, Septima) && toneInChord (10, Add11) && toneInChord (-1, Septima));
         assert (stepChordTone (2, 1, Triada) == 4 && stepChordTone (4, 1, Triada) == 7 && stepChordTone (0, -1, Triada) == -3);
         assert (stepChordTone (11, 1, Triada) == 11 && stepChordTone (-7, -1, Triada) == -7);   // topes
-        assert (stepChordTone (3, 0, Triada) == 4);   // una nota fuera del acorde salta a la mas cercana de arriba
+        assert (stepChordTone (3, 0, Triada) == 4);
+        // Solo notas del acorde: lo que no pertenece va a la mas cercana (empate: abajo)
+        assert (snapToChord (5, Triada) == 4 && snapToChord (6, Triada) == 7 && snapToChord (8, Triada) == 7);
+        assert (snapToChord (6, Septima) == 6 && snapToChord (8, Novena) == 8 && snapToChord (-1, Triada) == 0);
+        assert (snapToChord (2, Power) == 0 || snapToChord (2, Power) == 4);   // una nota fuera del acorde salta a la mas cercana de arriba
 
         // Nombres
         const std::string up = "\xe2\x86\x91", down = "\xe2\x86\x93";
