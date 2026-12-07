@@ -276,7 +276,7 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
             const double start = k * len;
             if (c->pressPpq - start < juce::jmin (0.125, len * 0.5))
             {
-                const int n = chord::arp::noteAt (s.key, s.scale, degree, s.arp, (long long) k);
+                const int n = chord::arp::noteAt (s.key, s.scale, degree, s.arp, (long long) k, s.colour[(size_t) degree]);
                 arpStepNow = (long long) k;
                 if (n >= 0)
                 {
@@ -462,7 +462,7 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
             if (c.arpSounding)
                 noteOff (t.sampleOf (juce::jmax (ppqStart, juce::jmin (c.arpOffPpq, start))));
 
-            const int n = chord::arp::noteAt (s.key, s.scale, c.degree, s.arp, (long long) k);
+            const int n = chord::arp::noteAt (s.key, s.scale, c.degree, s.arp, (long long) k, s.colour[(size_t) c.degree]);
             arpStepNow = (long long) k;
             arpDegree = c.degree;
             if (n >= 0)
@@ -707,7 +707,7 @@ void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const
         const double gate = chord::arp::gateOf (s.arp);
         for (double k = std::round (barStart / len); k * len < barEnd - 1e-9; k += 1.0)
         {
-            const int n = chord::arp::noteAt (s.key, s.scale, deg, s.arp, (long long) k);
+            const int n = chord::arp::noteAt (s.key, s.scale, deg, s.arp, (long long) k, s.colour[(size_t) deg]);
             if (n >= 0) add (n, k * len, k * len + len * gate);
         }
     }
@@ -758,7 +758,7 @@ std::array<ChordAdictoProcessor::ArpCell, 16> ChordAdictoProcessor::arpBar (int 
     {
         const long long step = firstStep + i;
         const auto r = chord::arp::roleAt (s.arp, step);
-        const int n = chord::arp::noteAt (s.key, s.scale, degree, s.arp, step);
+        const int n = chord::arp::noteAt (s.key, s.scale, degree, s.arp, step, s.colour[(size_t) degree]);
         int kind = 0;
         if (n < 0)                       kind = 3;
         else if (r.role == chord::arp::B) kind = 1;
@@ -768,7 +768,13 @@ std::array<ChordAdictoProcessor::ArpCell, 16> ChordAdictoProcessor::arpBar (int 
         int steps = 0;
         if (r.role != chord::arp::B && r.role != chord::arp::R)
             steps = r.isTop ? chord::arp::topBase (s.arp.top) + r.melodic : r.role;
-        out[(size_t) i] = { n, kind, ((steps % 7) + 7) % 7 };
+        int shown = chord::arp::shownDegree (steps, s.colour[(size_t) degree]);
+        if (shown == 1 && n >= 0)   // dentro de la primera octava sobre el grave es una 2da, no una 9na
+        {
+            const int bass = chord::arp::bassPitch ((s.key + chord::scaleSteps (s.scale)[(size_t) degree]) % 12, s.arp.reg);
+            if (n - bass < 12) shown = 7;
+        }
+        out[(size_t) i] = { n, kind, shown };
     }
     return out;
 }

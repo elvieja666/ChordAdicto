@@ -71,7 +71,7 @@ public:
     std::atomic<int>       arpDegree { 0 };        // ultimo acorde tocado en arpegio (por defecto, la tonica)
     std::atomic<long long> arpStepNow { -1 };      // paso que esta sonando (-1 = nada)
     struct ArpCell { int note; int kind; int degree; };   // kind: 0 otra nota, 1 grave, 2 nota de arriba, 3 silencio
-                                                           // degree: grado sobre la fundamental (0 = 1/8va, 2 = 3ra, 4 = 5ta ...)
+                                                           // degree: grado sobre la fundamental (0 = 8va, 1 = 9na, 2 = 3ra, 4 = 5ta ..., 7 = 2da)
     std::array<ArpCell, 16> arpBar (int degree, long long firstStep) const;
     juce::String chordNameAt (int degree) const { return chordNameFor (degree); }
     std::atomic<int>      progressionVersion { 0 };   // cambia cuando se escribe un casillero

@@ -48,6 +48,24 @@ int main()
     expectName (5, MenorArmonica, 5, Triada,  "Db");
     assert (romanNumeral (9, MenorArmonica, 2) == "III+");
     assert (romanNumeral (9, MenorArmonica, 4) == "V");
+    // El arp sigue el color: sus2 / sus4 / Power reemplazan la 3ra
+    {
+        arp::Settings c3; c3.pattern = 0; c3.melody = 0; c3.top = 0; c3.reg = 1;   // Celda 3 con la 3ra arriba
+        const int tri  = arp::noteAt (9, Menor, 0, c3, 2, Triada);
+        const int sus2 = arp::noteAt (9, Menor, 0, c3, 2, Sus2);
+        const int sus4 = arp::noteAt (9, Menor, 0, c3, 2, Sus4);
+        const int pow5 = arp::noteAt (9, Menor, 0, c3, 2, Power);
+        std::printf ("Arp Am, nota de arriba: triada %s, sus2 %s, sus4 %s, power %s\n",
+                     noteName (tri).c_str(), noteName (sus2).c_str(), noteName (sus4).c_str(), noteName (pow5).c_str());
+        assert (noteName (tri) == "C4" && noteName (sus2) == "B3" && noteName (sus4) == "D4" && noteName (pow5) == "E4");
+        // los pasos que no son la 3ra no cambian
+        assert (arp::noteAt (9, Menor, 0, c3, 1, Sus2) == arp::noteAt (9, Menor, 0, c3, 1, Triada));
+        // "Sube 1-3-5-8" con sus4: A D E A
+        arp::Settings up; up.pattern = 8; up.reg = 1; up.commonTones = false;
+        assert (noteName (arp::noteAt (9, Menor, 0, up, 1, Sus4)) == "D3");
+        assert (arp::shownDegree (2, Sus2) == 1 && arp::shownDegree (9, Sus4) == 3 && arp::shownDegree (2, Septima) == 2);
+    }
+
     // V mayor en la escala menor comun: solo cambia el V; III y VII quedan
     expectName (9, Menor, 4, Triada, "Em");
     { const auto c = buildChord (9, Menor, 4, Triada, true);  if (chordName (c) != "E")  { std::printf ("FALLA V mayor\n"); return 1; } }

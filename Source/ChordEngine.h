@@ -608,7 +608,35 @@ namespace arp
     }
 
     // Nota MIDI del paso, o -1 si es silencio.
-    inline int noteAt (int key, int scale, int degree, const Settings& s, long long step)
+    // Los colores sin 3ra cambian la 3ra del arp por otra nota, igual que en el acorde:
+    // sus2 -> 2da (9na arriba), sus4 -> 4ta, Power -> 5ta. Devuelve los semitonos
+    // sobre la fundamental, o -1 si el color no toca la 3ra.
+    inline int thirdReplacement (int colour)
+    {
+        switch (colour)
+        {
+            case Sus2:  return 2;
+            case Sus4:  return 5;
+            case Power: return 7;
+            default:    return -1;
+        }
+    }
+
+    // Grado (0..6 sobre la fundamental) que se muestra para un paso, teniendo en cuenta el color
+    inline int shownDegree (int steps, int colour)
+    {
+        const int deg = ((steps % 7) + 7) % 7;
+        if (deg != 2) return deg;
+        switch (colour)
+        {
+            case Sus2:  return 1;
+            case Sus4:  return 3;
+            case Power: return 4;
+            default:    return 2;
+        }
+    }
+
+    inline int noteAt (int key, int scale, int degree, const Settings& s, long long step, int colour = Triada)
     {
         const auto r = roleAt (s, step);
         if (r.role == R) return -1;
@@ -631,6 +659,14 @@ namespace arp
         };
 
         int pitch = pitchFor (d, bass);
+
+        // sus2 / sus4 / Power: la 3ra se reemplaza, en la misma octava
+        const int repl = thirdReplacement (colour);
+        if (repl >= 0 && ((steps % 7) + 7) % 7 == 2)
+        {
+            const int oct = steps >= 0 ? steps / 7 : -((-steps + 6) / 7);
+            pitch = bass + 12 * oct + repl;
+        }
 
         if (s.commonTones)
         {
