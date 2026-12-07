@@ -193,6 +193,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
         juce::Colour fill = panel2, ink = text;
         if (st.on && st.tone == 0)      { fill = warm;   ink = juce::Colour (0xff1b1b1b); }   // fundamental grave
         else if (st.on && st.tone >= 7) { fill = violet; ink = juce::Colour (0xff1b1b1b); }   // octava de arriba
+        else if (st.on && st.tone < 0)  { fill = accent; ink = juce::Colour (0xff1b1b1b); }   // octava de abajo
         if (st.on && st.mod == chord::arp::ModChord) { fill = green; ink = juce::Colour (0xff1b1b1b); }
 
         if (st.on)
@@ -225,7 +226,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
             const juce::String name = st.mod == chord::arp::ModChord   ? juce::String ("Acorde")
                                     : st.mod == chord::arp::ModLowest  ? juce::String ("Grave")
                                     : st.mod == chord::arp::ModHighest ? juce::String ("Aguda")
-                                    : juce::String (chord::arp::toneName (st.tone, colour));
+                                    : juce::String::fromUTF8 (chord::arp::toneName (st.tone, colour).c_str());
             g.setColour (ink.withMultipliedAlpha (a));
             g.setFont (juce::FontOptions (cell.getWidth() < 44.0f ? 10.5f : 12.0f, juce::Font::bold));
             g.drawFittedText (name, cell.withTrimmedTop (9.0f).withTrimmedBottom (5.0f).toNearestInt(), juce::Justification::centred, 1);
@@ -315,9 +316,19 @@ void ArpStepGrid::showStepMenu (int i)
         mods.addItem (300 + k, chord::arp::modifierName (k), true, st.mod == k);
 
     // Arriba: solo las notas que tiene el acorde (segun su color)
-    m.addSectionHeader ("Paso " + juce::String (i + 1) + " - notas de " + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())));
-    for (int t : chord::arp::chordTones (colour))
-        m.addItem (100 + t, juce::String (chord::arp::toneName (t, colour)), true, st.on && st.tone == t);
+    m.addSectionHeader ("Paso " + juce::String (i + 1) + " (" + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())) + ")");
+    m.addSeparator();
+    const auto tones = chord::arp::chordTones (colour);
+    auto addGroup = [&] (const juce::String& title, int from, int to)
+    {
+        m.addSectionHeader (title);
+        for (int t : tones)
+            if (t >= from && t <= to)
+                m.addItem (100 + (t + 32), juce::String::fromUTF8 (chord::arp::toneName (t, colour).c_str()), true, st.on && st.tone == t);
+    };
+    addGroup ("Notas del acorde", 0, 6);
+    addGroup ("Una octava arriba", 7, chord::arp::maxTone);
+    addGroup ("Una octava abajo", chord::arp::minTone, -1);
     m.addSeparator();
     if (st.on) m.addItem (1, "Apagar el paso");
 
@@ -334,7 +345,7 @@ void ArpStepGrid::showStepMenu (int i)
             auto s = p.getArpStep (i);
             if (result == 1)                        s.on = ! s.on;
             else if (result == 2)                   { p.setArpLength (i + 1); safe->repaint(); return; }
-            else if (result >= 100 && result < 200) { s.tone = result - 100; s.on = true; }
+            else if (result >= 100 && result < 200) { s.tone = result - 100 - 32; s.on = true; }
             else if (result >= 200 && result < 300) s.len4 = result - 200;
             else if (result >= 300)                 { s.mod = result - 300; s.on = true; }
             p.setArpStep (i, s);

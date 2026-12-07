@@ -677,7 +677,8 @@ namespace arp
                 if (dist < bestDist) { bestDist = dist; best = cand; }
             }
             pitch = best;
-            while (pitch <= bass) pitch += 12;
+            if (tone < 0) while (pitch >= bass) pitch -= 12;   // una octava abajo: siempre debajo del grave
+            else          while (pitch <= bass) pitch += 12;   // el resto: siempre arriba del grave
         }
         return std::clamp (pitch, 0, 127);
     }
@@ -720,43 +721,57 @@ namespace arp
     struct Step
     {
         bool on   = true;
-        int  tone = 0;     // pasos de escala sobre la fundamental grave (0..28)
+        int  tone = 0;     // pasos de escala desde la fundamental grave (-7 = una octava abajo .. 13)
         int  len4 = 4;     // largo en cuartos de paso: 1 = 25%, 4 = 100% (ligado), 8 = dos pasos ...
         int  mod  = ModNone;
     };
 
-    constexpr int maxTone = 28;   // 4 octavas
+    constexpr int minTone = -7;   // una octava abajo
+    constexpr int maxTone = 13;   // una octava arriba
 
+    // El bit 31 marca el formato nuevo (tono con signo); sin el, es el formato anterior (tono 0..127)
     inline uint32_t pack (const Step& st)
     {
         return (uint32_t) (st.on ? 1 : 0)
-             | ((uint32_t) std::clamp (st.tone, 0, 127) << 1)
+             | ((uint32_t) std::clamp (st.tone + 32, 0, 127) << 1)
              | ((uint32_t) std::clamp (st.len4, 1, 16) << 8)
-             | ((uint32_t) std::clamp (st.mod, 0, 15) << 13);
+             | ((uint32_t) std::clamp (st.mod, 0, 15) << 13)
+             | 0x80000000u;
     }
     inline Step unpack (uint32_t v)
     {
         Step st;
         st.on   = (v & 1u) != 0;
-        st.tone = (int) ((v >> 1) & 127u);
+        st.tone = (int) ((v >> 1) & 127u) - ((v & 0x80000000u) != 0 ? 32 : 0);
         st.len4 = std::clamp ((int) ((v >> 8) & 31u), 1, 16);
         st.mod  = std::clamp ((int) ((v >> 13) & 15u), 0, (int) numModifiers - 1);
         return st;
     }
 
-    // Nombre de la funcion de un tono: Fund, 3ra, 5ta, 8va, 9na, 10ma ...
+    // Nombre de un tono: el intervalo del acorde (Fund, 3ra, 5ta, 7ma, 9na, 11na ...)
+    // y una flecha si esta una octava arriba (↑) o abajo (↓). UTF-8.
     inline std::string toneName (int tone, int colour = Triada)
     {
-        static const char* first[]  = { "Fund", "2da", "3ra", "4ta", "5ta", "6ta", "7ma" };
-        static const char* second[] = { "8va", "9na", "10ma", "11na", "12da", "13ra", "14ta" };
-        int t = std::max (0, tone);
-        // los colores sin 3ra la reemplazan (sus2 -> 2da, sus4 -> 4ta, Power -> 5ta)
-        if (t % 7 == 2 && thirdReplacement (colour) >= 0)
-            t += (colour == Sus2 ? -1 : colour == Sus4 ? 1 : 2);
-        const int oct = t / 7, deg = t % 7;
-        if (oct == 0) return first[deg];
-        if (oct == 1) return second[deg];
-        return std::string (second[deg]) + " +" + std::to_string (oct - 1);   // una octava (o mas) por encima
+        const int oct = tone >= 0 ? tone / 7 : -((-tone + 6) / 7);
+        const int deg = tone - 7 * oct;
+
+        std::string name;
+        switch (deg)
+        {
+            case 0: name = "Fund"; break;
+            case 1: name = colour == Sus2 ? "2da" : "9na"; break;
+            case 2: name = colour == Sus2 ? "2da" : colour == Sus4 ? "4ta" : colour == Power ? "5ta" : "3ra"; break;
+            case 3: name = colour == Sus4 ? "4ta" : "11na"; break;
+            case 4: name = "5ta"; break;
+            case 5: name = "6ta"; break;
+            default: name = "7ma"; break;
+        }
+
+        const char* up = "\xe2\x86\x91";
+        const char* down = "\xe2\x86\x93";
+        if (oct < 0)      for (int i = 0; i < -oct; ++i) name += (i == 0 ? std::string (" ") : std::string()) + down;
+        else if (oct > 0) for (int i = 0; i < oct; ++i)  name += (i == 0 ? std::string (" ") : std::string()) + up;
+        return name;
     }
 
     // ---- Notas que pertenecen al acorde segun su color ----------------------
@@ -778,17 +793,18 @@ namespace arp
         }
     }
 
-    inline std::vector<int> chordTones (int colour, int maxT = 21)
+    // Notas del acorde de una octava abajo a una octava arriba
+    inline std::vector<int> chordTones (int colour, int minT = minTone, int maxT = maxTone)
     {
         std::vector<int> t;
-        for (int i = 0; i <= maxT; ++i) if (toneInChord (i, colour)) t.push_back (i);
+        for (int i = minT; i <= maxT; ++i) if (toneInChord (i, colour)) t.push_back (i);
         return t;
     }
 
     // Mueve 'tone' 'delta' lugares dentro de las notas del acorde
     inline int stepChordTone (int tone, int delta, int colour)
     {
-        const auto t = chordTones (colour, maxTone);
+        const auto t = chordTones (colour);
         int idx = 0;
         while (idx + 1 < (int) t.size() && t[(size_t) idx] < tone) ++idx;   // la mas cercana de arriba (o igual)
         return t[(size_t) std::clamp (idx + delta, 0, (int) t.size() - 1)];

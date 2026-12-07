@@ -290,17 +290,35 @@ int main()
         assert (hitsFor ({ false, 2, 4, ModNone }, 60, chordNotes, 0.25, h, 8) == 0);
 
         // Notas del acorde segun el color
-        assert ((chordTones (Triada, 7) == std::vector<int> { 0, 2, 4, 7 }));
-        assert ((chordTones (Septima, 7) == std::vector<int> { 0, 2, 4, 6, 7 }));
-        assert ((chordTones (Power, 7) == std::vector<int> { 0, 4, 7 }));
-        assert ((chordTones (Novena, 9) == std::vector<int> { 0, 1, 2, 4, 6, 7, 8, 9 }));
-        assert (! toneInChord (6, Triada) && toneInChord (13, Septima) && toneInChord (10, Add11));
-        assert (stepChordTone (2, 1, Triada) == 4 && stepChordTone (4, 1, Triada) == 7 && stepChordTone (0, -1, Triada) == 0);
+        assert ((chordTones (Triada) == std::vector<int> { -7, -5, -3, 0, 2, 4, 7, 9, 11 }));
+        assert ((chordTones (Septima, 0, 7) == std::vector<int> { 0, 2, 4, 6, 7 }));
+        assert ((chordTones (Power, 0, 7) == std::vector<int> { 0, 4, 7 }));
+        assert ((chordTones (Novena, 0, 9) == std::vector<int> { 0, 1, 2, 4, 6, 7, 8, 9 }));
+        assert (! toneInChord (6, Triada) && toneInChord (13, Septima) && toneInChord (10, Add11) && toneInChord (-1, Septima));
+        assert (stepChordTone (2, 1, Triada) == 4 && stepChordTone (4, 1, Triada) == 7 && stepChordTone (0, -1, Triada) == -3);
+        assert (stepChordTone (11, 1, Triada) == 11 && stepChordTone (-7, -1, Triada) == -7);   // topes
         assert (stepChordTone (3, 0, Triada) == 4);   // una nota fuera del acorde salta a la mas cercana de arriba
 
         // Nombres
-        assert (toneName (0) == "Fund" && toneName (2) == "3ra" && toneName (7) == "8va" && toneName (9) == "10ma");
-        assert (toneName (2, Sus4) == "4ta" && toneName (9, Sus2) == "9na" && toneName (16) == "10ma +1");
+        const std::string up = "\xe2\x86\x91", down = "\xe2\x86\x93";
+        assert (toneName (0) == "Fund" && toneName (2) == "3ra" && toneName (4) == "5ta" && toneName (6, Septima) == "7ma");
+        assert (toneName (7) == "Fund " + up && toneName (9) == "3ra " + up && toneName (11) == "5ta " + up);
+        assert (toneName (-7) == "Fund " + down && toneName (-5) == "3ra " + down && toneName (-3) == "5ta " + down);
+        assert (toneName (14) == "Fund " + up + up);
+        assert (toneName (2, Sus4) == "4ta" && toneName (9, Sus2) == "2da " + up && toneName (8) == "9na " + up && toneName (10) == "11na " + up);
+
+        // Una octava abajo: debajo del grave (con y sin notas comunes)
+        for (int ct = 0; ct < 2; ++ct)
+        {
+            Settings lo; lo.reg = 1; lo.commonTones = ct == 1;
+            const int bass = pitchForTone (9, Menor, 3, lo, 0);
+            assert (pitchForTone (9, Menor, 3, lo, -7) == bass - 12);
+            assert (pitchForTone (9, Menor, 3, lo, -5) < bass && pitchForTone (9, Menor, 3, lo, -3) < bass);
+            assert (pitchForTone (9, Menor, 3, lo, 2) > bass);
+        }
+        // Formato viejo de la grilla (sin el bit de version) se sigue leyendo
+        assert (unpack (1u | (9u << 1) | (4u << 8)).tone == 9);
+        assert (unpack (pack ({ true, -5, 4, ModNone })).tone == -5);
     }
 
     std::printf ("OK\n");
