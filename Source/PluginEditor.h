@@ -94,9 +94,10 @@ private:
     ProgressionStrip strip;
     ArpStepGrid arpGrid { proc };
 
-    juce::ComboBox allColours;   // cambia el color de todos los pads
-    juce::Label allColoursLabel, rhythmRowLabel;
-    void setAllColours (int colour);
+    juce::ComboBox allColours, allRhythms;   // cambian el color / el ritmo de todos los pads
+    juce::Label allColoursLabel;
+    void setAll (const char* prefix, int value);
+    void syncAllCombo (juce::ComboBox&, const char* prefix);
 
     juce::TextButton recordBtn { "Grabar" }, clearBtn { "Limpiar" }, saveBtn { "Guardar .mid" };
     juce::Label hint;

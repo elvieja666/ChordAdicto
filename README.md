@@ -24,7 +24,8 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
 | Pads | **Color** (combo de arriba) | Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, para ese acorde. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
 | | **Ritmo** (combo de abajo) | *Sostenido*, *Strum*, *Stab* o *Arpegio*, para cada acorde por separado. |
-| Acordes (izquierda) | **Color de todos** | Cambia el color de los 7 pads a la vez. Después podés cambiar cada uno abajo de su pad; si quedan distintos, dice *Mezcla*. |
+| Acordes (izquierda) | **Cambiar todos: color** | Cambia el color de los 7 pads a la vez. Después podés cambiar cada uno abajo de su pad; si quedan distintos, dice *Mezcla*. |
+| | **Cambiar todos: ritmo** | Lo mismo para el ritmo: Sostenido, Strum, Stab o Arpegio en los 7 pads de una vez. |
 | Voicing | **Voces** | 3, 4 o 5 voces (sin contar el bajo). |
 | | **Registro** | Alrededor de qué nota se ubican los acordes. |
 | | **Abierto** | Voicing abierto (drop 2): más aire entre las voces. |

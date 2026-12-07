@@ -379,16 +379,22 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     allColours.setTextWhenNothingSelected ("Mezcla");
     allColours.setJustificationType (juce::Justification::centred);
     allColours.setTooltip (juce::CharPointer_UTF8 ("Cambia el color de todos los acordes. Despu\xc3\xa9s pod\xc3\xa9s cambiar cada uno abajo de su pad."));
-    allColours.onChange = [this] { if (allColours.getSelectedId() > 0) setAllColours (allColours.getSelectedId() - 1); };
+    allColours.onChange = [this] { if (allColours.getSelectedId() > 0) setAll ("chordCol", allColours.getSelectedId() - 1); };
     addAndMakeVisible (allColours);
 
-    allColoursLabel.setText ("Color de todos", juce::dontSendNotification);
+    // Ritmo de todos los pads
+    for (int r = 0; r < chord::numRhythms; ++r)
+        allRhythms.addItem (juce::String::fromUTF8 (chord::rhythmName (r)), r + 1);
+    allRhythms.setTextWhenNothingSelected ("Mezcla");
+    allRhythms.setJustificationType (juce::Justification::centred);
+    allRhythms.setTooltip (juce::CharPointer_UTF8 ("Cambia el ritmo de todos los acordes. Despu\xc3\xa9s pod\xc3\xa9s cambiar cada uno abajo de su pad."));
+    allRhythms.onChange = [this] { if (allRhythms.getSelectedId() > 0) setAll ("rhy", allRhythms.getSelectedId() - 1); };
+    addAndMakeVisible (allRhythms);
+
+    allColoursLabel.setText ("Cambiar todos", juce::dontSendNotification);
     allColoursLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (allColoursLabel);
-    rhythmRowLabel.setText ("Ritmo", juce::dontSendNotification);
-    rhythmRowLabel.setFont (juce::FontOptions (12.0f));
-    rhythmRowLabel.setJustificationType (juce::Justification::centredRight);
-    addAndMakeVisible (rhythmRowLabel);
+
     knob ("voices", "Voces");
     knob ("register", "Registro");
     toggle ("open", "Abierto");
@@ -449,6 +455,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     addAndMakeVisible (hint);
 
     setSize (W, topH + gap + padH + 2 * padComboH + 8 + gap + sectionH + gap + arpH + gap + progH + margin);
+    syncAllCombo (allColours, "chordCol");
+    syncAllCombo (allRhythms, "rhy");
     startTimerHz (20);
 }
 
@@ -511,32 +519,36 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::toggle (const juce::String& id, c
     return ref;
 }
 
-void ChordAdictoEditor::setAllColours (int colour)
+void ChordAdictoEditor::setAll (const char* prefix, int value)
 {
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
-        if (auto* p = proc.apvts.getParameter (degreeId ("chordCol", d)))
+        if (auto* p = proc.apvts.getParameter (degreeId (prefix, d)))
         {
             p->beginChangeGesture();
-            p->setValueNotifyingHost (p->convertTo0to1 ((float) colour));
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
             p->endChangeGesture();
         }
 }
 
+// Muestra el valor si todos los pads coinciden; si no, "Mezcla"
+void ChordAdictoEditor::syncAllCombo (juce::ComboBox& box, const char* prefix)
+{
+    int common = -1;
+    bool same = true;
+    for (int d = 0; d < ChordAdictoProcessor::numDegrees && same; ++d)
+    {
+        const int v = (int) proc.apvts.getRawParameterValue (degreeId (prefix, d))->load();
+        if (common < 0) common = v; else same = v == common;
+    }
+    const int id = same ? common + 1 : 0;
+    if (box.getSelectedId() != id && ! box.isPopupActive())
+        box.setSelectedId (id, juce::dontSendNotification);
+}
+
 void ChordAdictoEditor::timerCallback()
 {
-    // "Color de todos" muestra el color si todos los pads coinciden; si no, "Mezcla"
-    {
-        int common = -1;
-        bool same = true;
-        for (int d = 0; d < ChordAdictoProcessor::numDegrees && same; ++d)
-        {
-            const int c = proc.colourFor (d);
-            if (common < 0) common = c; else same = c == common;
-        }
-        const int id = same ? common + 1 : 0;
-        if (allColours.getSelectedId() != id && ! allColours.isPopupActive())
-            allColours.setSelectedId (id, juce::dontSendNotification);
-    }
+    syncAllCombo (allColours, "chordCol");
+    syncAllCombo (allRhythms, "rhy");
 
     // "V mayor" solo tiene efecto en Menor y Dorica
     const int scale = (int) proc.apvts.getRawParameterValue ("scale")->load();
@@ -624,9 +636,10 @@ void ChordAdictoEditor::resized()
     {
         auto c = sectionAcorde;
         const int colourRowY = c.getY() + padH + 4;
+        const int rhythmRowY = colourRowY + padComboH + 4;
         allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
+        allRhythms.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);
         allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
-        rhythmRowLabel.setBounds (c.getX() + 8, colourRowY + padComboH + 4, c.getWidth() - 20, padComboH);
     }
     const int padW = (padRow.getWidth() - gap * (ChordAdictoProcessor::numDegrees - 1)) / ChordAdictoProcessor::numDegrees;
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
