@@ -41,8 +41,8 @@ Cualquier pad puede ir en **Arpegio**. El arpegiador es una **grilla de hasta 32
 
 **Editar la grilla**
 - **Click:** prende o apaga el paso. Prender un paso fuera del patrón lo alarga hasta ahí.
-- **Arrastrar arriba/abajo** (o la rueda del mouse): cambia la nota del paso.
-- **Click derecho:** nota, largo (25% a 100%, o ligado a 2, 3 o 4 pasos), modificador y *Terminar el patrón acá*.
+- **Arrastrar arriba/abajo** (o la rueda del mouse): cambia la nota del paso, pasando solo por las notas del acorde.
+- **Click derecho:** una lista con **solo las notas que tiene el acorde** según su color (Tríada: Fund, 3ra, 5ta, 8va y sus octavas; 7ma: además la 7ma; 9na: 7ma y 9na; add9: 9na; add11: 11na; Power: Fund, 5ta, 8va; sus2/sus4: la 2da o la 4ta en lugar de la 3ra). En *Más opciones*: largo (25% a ligado a 4 pasos), modificador y *Terminar el patrón acá*.
 
 **Modificadores por paso:** +1 octava, +2 octavas, −1 octava, *Acorde* (el acorde entero en bloque), *Solo grave*, *Solo aguda*, *Dividir ×2 / ×3 / ×4* (repite el paso).
 

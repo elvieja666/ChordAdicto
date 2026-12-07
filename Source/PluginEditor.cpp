@@ -260,11 +260,12 @@ void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
 void ArpStepGrid::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragStep < 0) return;
-    const int delta = -e.getDistanceFromDragStartY() / 10;
+    const int delta = -e.getDistanceFromDragStartY() / 14;
     if (delta == 0 && ! dragged) return;
     dragged = true;
     auto st = proc.getArpStep (dragStep);
-    st.tone = juce::jlimit (0, chord::arp::maxTone, dragStartTone + delta);
+    const int colour = proc.colourOf (juce::jlimit (0, 6, proc.arpDegree.load()));
+    st.tone = chord::arp::stepChordTone (dragStartTone, delta, colour);   // solo notas del acorde
     st.on = true;
     proc.setArpStep (dragStep, st);
     repaint();
@@ -290,7 +291,8 @@ void ArpStepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     const int i = stepAt (e.position);
     if (i < 0 || std::abs (w.deltaY) < 1.0e-6f) return;
     auto st = proc.getArpStep (i);
-    st.tone = juce::jlimit (0, chord::arp::maxTone, st.tone + (w.deltaY > 0 ? 1 : -1));
+    const int colour = proc.colourOf (juce::jlimit (0, 6, proc.arpDegree.load()));
+    st.tone = chord::arp::stepChordTone (st.tone, w.deltaY > 0 ? 1 : -1, colour);
     st.on = true;
     proc.setArpStep (i, st);
     repaint();
@@ -302,9 +304,7 @@ void ArpStepGrid::showStepMenu (int i)
     const auto st = proc.getArpStep (i);
     const int colour = proc.colourOf (juce::jlimit (0, 6, proc.arpDegree.load()));
 
-    juce::PopupMenu notes, lengths, mods, m;
-    for (int t = 0; t <= 21; ++t)
-        notes.addItem (100 + t, juce::String (chord::arp::toneName (t, colour)), true, st.tone == t);
+    juce::PopupMenu lengths, mods, more, m;
 
     const std::pair<int, const char*> lens[] = { { 1, "25%" }, { 2, "50%" }, { 3, "75%" }, { 4, "100% (ligado)" },
                                                  { 8, "Ligado a 2 pasos" }, { 12, "Ligado a 3 pasos" }, { 16, "Ligado a 4 pasos" } };
@@ -314,13 +314,17 @@ void ArpStepGrid::showStepMenu (int i)
     for (int k = 0; k < chord::arp::numModifiers; ++k)
         mods.addItem (300 + k, chord::arp::modifierName (k), true, st.mod == k);
 
-    m.addSectionHeader ("Paso " + juce::String (i + 1));
-    m.addItem (1, st.on ? "Apagar" : "Prender");
-    m.addSubMenu ("Nota", notes);
-    m.addSubMenu ("Largo", lengths);
-    m.addSubMenu ("Modificador", mods);
+    // Arriba: solo las notas que tiene el acorde (segun su color)
+    m.addSectionHeader ("Paso " + juce::String (i + 1) + " - notas de " + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())));
+    for (int t : chord::arp::chordTones (colour))
+        m.addItem (100 + t, juce::String (chord::arp::toneName (t, colour)), true, st.on && st.tone == t);
     m.addSeparator();
-    m.addItem (2, juce::String (juce::CharPointer_UTF8 ("Terminar el patr\xc3\xb3n ac\xc3\xa1 (")) + juce::String (i + 1) + " pasos)");
+    if (st.on) m.addItem (1, "Apagar el paso");
+
+    more.addSubMenu ("Largo", lengths);
+    more.addSubMenu ("Modificador", mods);
+    more.addItem (2, juce::String (juce::CharPointer_UTF8 ("Terminar el patr\xc3\xb3n ac\xc3\xa1 (")) + juce::String (i + 1) + " pasos)");
+    m.addSubMenu (juce::CharPointer_UTF8 ("M\xc3\xa1s opciones"), more);
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
         [safe = juce::Component::SafePointer<ArpStepGrid> (this), i] (int result)

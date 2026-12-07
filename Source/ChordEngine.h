@@ -759,6 +759,41 @@ namespace arp
         return std::string (second[deg]) + " +" + std::to_string (oct - 1);   // una octava (o mas) por encima
     }
 
+    // ---- Notas que pertenecen al acorde segun su color ----------------------
+    // (en pasos de escala sobre la fundamental, sin octava; los sus/Power usan la
+    //  posicion de la 3ra, que el motor reemplaza por la 2da, la 4ta o la 5ta)
+    inline bool toneInChord (int tone, int colour)
+    {
+        const int d = ((tone % 7) + 7) % 7;
+        switch (colour)
+        {
+            case Septima: return d == 0 || d == 2 || d == 4 || d == 6;
+            case Add9:    return d == 0 || d == 1 || d == 2 || d == 4;
+            case Novena:  return d == 0 || d == 1 || d == 2 || d == 4 || d == 6;
+            case Add11:   return d == 0 || d == 2 || d == 3 || d == 4;
+            case Power:   return d == 0 || d == 4;
+            case Sus2: case Sus4:
+            case Triada:
+            default:      return d == 0 || d == 2 || d == 4;
+        }
+    }
+
+    inline std::vector<int> chordTones (int colour, int maxT = 21)
+    {
+        std::vector<int> t;
+        for (int i = 0; i <= maxT; ++i) if (toneInChord (i, colour)) t.push_back (i);
+        return t;
+    }
+
+    // Mueve 'tone' 'delta' lugares dentro de las notas del acorde
+    inline int stepChordTone (int tone, int delta, int colour)
+    {
+        const auto t = chordTones (colour, maxTone);
+        int idx = 0;
+        while (idx + 1 < (int) t.size() && t[(size_t) idx] < tone) ++idx;   // la mas cercana de arriba (o igual)
+        return t[(size_t) std::clamp (idx + delta, 0, (int) t.size() - 1)];
+    }
+
     // ---- Llenar la grilla -------------------------------------------------
     struct Fill { const char* name; int kind; int arg; };   // kind 0 = orden, 1 = patron de referencia
 

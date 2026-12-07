@@ -289,6 +289,15 @@ int main()
         assert (hitsFor ({ true, 2, 4, ModLowest }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].note == 45);
         assert (hitsFor ({ false, 2, 4, ModNone }, 60, chordNotes, 0.25, h, 8) == 0);
 
+        // Notas del acorde segun el color
+        assert ((chordTones (Triada, 7) == std::vector<int> { 0, 2, 4, 7 }));
+        assert ((chordTones (Septima, 7) == std::vector<int> { 0, 2, 4, 6, 7 }));
+        assert ((chordTones (Power, 7) == std::vector<int> { 0, 4, 7 }));
+        assert ((chordTones (Novena, 9) == std::vector<int> { 0, 1, 2, 4, 6, 7, 8, 9 }));
+        assert (! toneInChord (6, Triada) && toneInChord (13, Septima) && toneInChord (10, Add11));
+        assert (stepChordTone (2, 1, Triada) == 4 && stepChordTone (4, 1, Triada) == 7 && stepChordTone (0, -1, Triada) == 0);
+        assert (stepChordTone (3, 0, Triada) == 4);   // una nota fuera del acorde salta a la mas cercana de arriba
+
         // Nombres
         assert (toneName (0) == "Fund" && toneName (2) == "3ra" && toneName (7) == "8va" && toneName (9) == "10ma");
         assert (toneName (2, Sus4) == "4ta" && toneName (9, Sus2) == "9na" && toneName (16) == "10ma +1");
