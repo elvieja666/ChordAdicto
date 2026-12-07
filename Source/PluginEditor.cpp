@@ -32,23 +32,6 @@ namespace
 
     juce::String degreeId (const char* prefix, int degree) { return juce::String (prefix) + juce::String (degree + 1); }
 
-    // Escala de 5 colores para la altura de las notas del arp: de grave (frio) a agudo (calido)
-    const juce::Colour heightColours[5] = {
-        juce::Colour (0xff5c7cfa),   // 1 muy grave  (octava de abajo)
-        juce::Colour (0xff4fc3f7),   // 2 grave      (Fund, 9na)
-        juce::Colour (0xff81c784),   // 3 medio      (3ra .. 6ta)
-        juce::Colour (0xffffb74d),   // 4 agudo      (7ma .. 3ra ↑)
-        juce::Colour (0xfff06292),   // 5 muy agudo  (11na ↑ .. 7ma ↑)
-    };
-
-    int heightBand (int tone)
-    {
-        if (tone < 0)   return 0;   // toda la octava de abajo
-        if (tone <= 1)  return 1;   // Fund, 9na
-        if (tone <= 5)  return 2;
-        if (tone <= 9)  return 3;
-        return 4;
-    }
 }
 
 // ============================================================================
@@ -193,20 +176,6 @@ void ArpStepGrid::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (11.0f));
     g.drawText (juce::String (len) + " pasos", label.removeFromTop (16.0f), juce::Justification::centredLeft);
 
-    // leyenda: grave -> agudo
-    label.removeFromTop (8.0f);
-    auto legend = label.removeFromTop (8.0f).withWidth (60.0f);
-    const float seg = legend.getWidth() / 5.0f;
-    for (int b = 0; b < 5; ++b)
-    {
-        g.setColour (heightColours[b]);
-        g.fillRect (legend.getX() + seg * (float) b, legend.getY(), seg - 1.0f, legend.getHeight());
-    }
-    g.setColour (dim);
-    g.setFont (juce::FontOptions (10.0f));
-    auto legendText = label.removeFromTop (14.0f).withWidth (62.0f);
-    g.drawText ("grave", legendText, juce::Justification::centredLeft);
-    g.drawText ("agudo", legendText, juce::Justification::centredRight);
 
     for (int i = 0; i < chord::arp::maxSteps; ++i)
     {
@@ -224,20 +193,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
         const float a = 1.0f;
 
         juce::Colour fill = panel2, ink = text;
-        // color segun la altura de la nota (escala de 5, de grave a agudo)
-        int shownTone = chord::arp::snapToChord (st.tone, colour);
-        if (st.mod == chord::arp::ModOctUp)    shownTone += 7;
-        if (st.mod == chord::arp::ModTwoOctUp) shownTone += 14;
-        if (st.mod == chord::arp::ModOctDown)  shownTone -= 7;
-        int band = heightBand (shownTone);
-        if (st.mod == chord::arp::ModLowest)  band = 0;
-        if (st.mod == chord::arp::ModHighest) band = 4;
-        if (st.on)
-        {
-            fill = heightColours[band];
-            ink = juce::Colour (0xff1b1b1b);
-        }
-        if (st.on && st.mod == chord::arp::ModChord) { fill = text; ink = juce::Colour (0xff1b1b1b); }   // acorde entero: blanco
+        if (st.on) { fill = violet; ink = juce::Colour (0xff1b1b1b); }   // todos los pasos del mismo color
 
         if (st.on)
         {
