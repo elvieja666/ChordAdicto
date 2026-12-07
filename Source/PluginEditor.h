@@ -104,7 +104,6 @@ private:
     ProgressionStrip strip;
     ArpStepGrid arpGrid { proc };
 
-    juce::ComboBox arpFillBox;      // "Llenar con": ordenes y patrones de referencia
     juce::TextButton arpFunctionsBtn { "Funciones" };
     juce::ComboBox allColours, allRhythms;   // cambian el color / el ritmo de todos los pads
     juce::Label allColoursLabel;

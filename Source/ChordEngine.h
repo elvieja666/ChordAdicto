@@ -823,92 +823,12 @@ namespace arp
         return t[(size_t) std::clamp (idx + delta, 0, (int) t.size() - 1)];
     }
 
-    // ---- Llenar la grilla -------------------------------------------------
-    struct Fill { const char* name; int kind; int arg; };   // kind 0 = orden, 1 = patron de referencia
-
-    inline const std::vector<Fill>& fills()
+    // ---- Grilla por defecto: 16 pasos, todos en la fundamental --------------
+    inline int defaultGrid (std::array<Step, maxSteps>& g)
     {
-        static const std::vector<Fill> f {
-            { "Arriba",              0, 0 },
-            { "Abajo",               0, 1 },
-            { "Arriba y abajo",      0, 2 },
-            { "Spread",              0, 3 },
-            { "Escalera",            0, 4 },
-            { "Repetir x4",          0, 5 },
-            { "Acorde",              0, 6 },
-            { "Aleatorio",           0, 7 },
-            { "Celda 3 (ARP 01)",    1, 0 },
-            { "Celda 3 corrida (07)",1, 1 },
-            { "3-3-2",               1, 2 },
-            { "Celda 4 (ARP 05)",    1, 3 },
-            { "Grave + celda (04)",  1, 4 },
-            { "Ola (ARP 02)",        1, 5 },
-            { "Bajo octavas (03)",   1, 6 },
-            { "Pulso con hueco (06)",1, 7 },
-        };
-        return f;
-    }
-
-    // Llena la grilla. Devuelve el largo del patron (1..32).
-    inline int fill (int which, std::array<Step, maxSteps>& g, unsigned seed = 1)
-    {
-        const auto& f = fills()[(size_t) std::clamp (which, 0, (int) fills().size() - 1)];
-        for (auto& st : g) st = Step { false, 0, 4, ModNone };
-
-        if (f.kind == 0)
-        {
-            static const int up[] = { 0, 2, 4, 7 };
-            std::vector<int> seq;
-            int len4 = 4, mod = ModNone;
-            switch (f.arg)
-            {
-                case 0: seq = { 0, 2, 4, 7 };                      break;   // arriba
-                case 1: seq = { 7, 4, 2, 0 };                      break;   // abajo
-                case 2: seq = { 0, 2, 4, 7, 4, 2 };                break;   // arriba y abajo
-                case 3: seq = { 0, 7, 2, 4 };                      break;   // spread: grave, aguda, 3ra, 5ta
-                case 4: seq = { 0, 2, 0, 4, 2, 7, 4, 2 };          break;   // escalera
-                case 5: seq = { 0,0,0,0, 2,2,2,2, 4,4,4,4, 7,7,7,7 }; break; // repetir x4
-                case 6: seq = { 0 }; mod = ModChord; len4 = 2;     break;   // acorde en cada paso, corto
-                default:                                                     // aleatorio
-                {
-                    unsigned x = seed ? seed : 1u;
-                    for (int i = 0; i < 16; ++i)
-                    {
-                        x = x * 1664525u + 1013904223u;
-                        seq.push_back (up[(x >> 24) % 4]);
-                    }
-                    break;
-                }
-            }
-            for (size_t i = 0; i < seq.size(); ++i)
-                g[i] = { true, seq[i], len4, mod };
-            return (int) seq.size();
-        }
-
-        // patrones de referencia (tus MIDI): la melodia queda escrita en la grilla
-        Settings s;
-        s.pattern = f.arg;
-        int len4 = 4;
-        switch (f.arg)
-        {
-            case 0: s.melody = 1; s.top = 1; break;              // ARP 01: vecinas desde la 5ta
-            case 1: s.melody = 0; s.top = 2; break;              // ARP 07: 9na
-            case 2: s.melody = 0; s.top = 0; break;              // 3-3-2 con la 3ra arriba
-            case 3: s.melody = 2; s.top = 2; break;              // ARP 05: escalera desde la 9na
-            case 4: s.melody = 0; s.top = 0; len4 = 2; break;    // ARP 04: corto, 3ra arriba
-            case 5: s.melody = 0; s.top = 0; break;              // ARP 02
-            case 6: s.melody = 0; s.top = 0; len4 = 2; break;    // ARP 03: corto
-            default: s.melody = 3; s.top = 3; break;             // ARP 06: baja desde la octava
-        }
         for (int i = 0; i < maxSteps; ++i)
-        {
-            const int tone = toneForRole (s, i);
-            g[(size_t) i] = tone < 0 ? Step { false, 0, len4, ModNone } : Step { true, tone, len4, ModNone };
-        }
-        bool repeats = true;
-        for (int i = 0; i < 16; ++i)
-            repeats &= pack (g[(size_t) i]) == pack (g[(size_t) i + 16]);
-        return repeats ? 16 : 32;
+            g[(size_t) i] = Step { i < 16, 0, 4, ModNone };
+        return 16;
     }
 
     // ---- Funciones sobre la grilla (como las de Omnisphere) -----------------
@@ -957,7 +877,7 @@ namespace arp
             case FnAllShort:  for (int i = 0; i < len; ++i) g[(size_t) i].len4 = 2; return len;
             case FnInit:
             default:
-                return fill (0, g);
+                return defaultGrid (g);
         }
     }
 

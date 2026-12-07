@@ -94,7 +94,7 @@ ChordAdictoProcessor::ChordAdictoProcessor()
     raw.reserve (2048);
 
     std::array<chord::arp::Step, chord::arp::maxSteps> g {};
-    chord::arp::fill (8, g);   // Celda 3 (ARP 01)
+    chord::arp::defaultGrid (g);
     for (int i = 0; i < chord::arp::maxSteps; ++i) arpGrid[(size_t) i] = chord::arp::pack (g[(size_t) i]);
 }
 
@@ -827,12 +827,11 @@ void ChordAdictoProcessor::setArpLength (int len)
     ++arpGridVersion;
 }
 
-void ChordAdictoProcessor::arpFill (int which)
+void ChordAdictoProcessor::setArpPattern (const std::vector<chord::arp::Step>& steps)
 {
-    std::array<chord::arp::Step, chord::arp::maxSteps> g {};
-    const int len = chord::arp::fill (which, g, (unsigned) juce::Time::getMillisecondCounter());
-    for (int i = 0; i < chord::arp::maxSteps; ++i) arpGrid[(size_t) i] = chord::arp::pack (g[(size_t) i]);
-    arpFillIndex = which;
+    const int len = juce::jlimit (1, chord::arp::maxSteps, (int) steps.size());
+    for (int i = 0; i < chord::arp::maxSteps; ++i)
+        arpGrid[(size_t) i] = chord::arp::pack (i < (int) steps.size() ? steps[(size_t) i] : chord::arp::Step { false, 0, 4, 0 });
     setArpLength (len);
 }
 
@@ -866,7 +865,6 @@ void ChordAdictoProcessor::getStateInformation (juce::MemoryBlock& dest)
     juce::StringArray grid;
     for (auto& g : arpGrid) grid.add (juce::String ((juce::int64) g.load()));
     state.setProperty ("arpGrid", grid.joinIntoString (","), nullptr);
-    state.setProperty ("arpFillIndex", arpFillIndex.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
@@ -886,7 +884,6 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
         if (grid.size() == chord::arp::maxSteps)
             for (int i = 0; i < chord::arp::maxSteps; ++i)
                 arpGrid[(size_t) i] = (uint32_t) grid[i].getLargeIntValue();
-        arpFillIndex = (int) state.getProperty ("arpFillIndex", 8);
         ++arpGridVersion;
 
         state.removeProperty ("progression", nullptr);

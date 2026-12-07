@@ -269,37 +269,47 @@ int main()
         setParam (p, "arpOctaves", 1);
         setParam (p, "arpLatch", 0.0f);
 
-        // Llenar con ARP 05: 32 pasos, la melodia escrita en la grilla, suena igual que el patron de referencia
-        p.arpFill (11);
-        check (p.arpLength() == 32, "Llenar con ARP 05: 32 pasos");
+        using AS = arp::Step;
+        const std::vector<AS> arriba { { true, 0, 4, 0 }, { true, 2, 4, 0 }, { true, 4, 4, 0 }, { true, 7, 4, 0 } };
+
+        // Un patron armado a mano: Fund, 3ra, 5ta, Fund ↑, 5ta ↓ ... en la grilla de semicorcheas
+        p.setArpPattern ({ { true, 0, 4, 0 }, { true, 2, 4, 0 }, { true, 4, 4, 0 }, { true, 7, 4, 0 },
+                           { true, -3, 4, 0 }, { false, 0, 4, 0 }, { true, 9, 4, 0 }, { true, 11, 4, 0 } });
+        check (p.arpLength() == 8, "Patron a mano: 8 pasos");
         {
             const auto base = clock;
             auto out = holdBars (2.0);
             auto ons = notesOn (out);
             arp::Settings play; play.reg = 2;
-            bool same = ons.size() >= 32, onGrid = true;
-            for (int i = 0; same && i < 32; ++i)
+            std::vector<int> want;
+            for (int i = 0; i < 32; ++i)
             {
-                const int tone = arp::snapToChord (p.getArpStep (i).tone, p.colourOf (0));
-                same &= ons[(size_t) i].second == arp::pitchForTone (9, chord::Menor, 0, play, tone, p.colourOf (0));
-                same &= arp::toneInChord (tone, p.colourOf (0));
-                const double steps = (ons[(size_t) i].first - base) / 6000.0;
+                const auto st = p.getArpStep (i % 8);
+                if (st.on) want.push_back (arp::pitchForTone (9, chord::Menor, 0, play, arp::snapToChord (st.tone, p.colourOf (0)), p.colourOf (0)));
+            }
+            bool same = ons.size() >= want.size(), onGrid = true;
+            for (size_t i = 0; same && i < want.size(); ++i)
+            {
+                same &= ons[i].second == want[i];
+                const double steps = (ons[i].first - base) / 6000.0;
                 onGrid &= std::abs (steps - std::round (steps)) < 0.002;
             }
-            check (same, "Grilla ARP 05: nota por nota");
+            check (same && ons.size() == 28, "Grilla: nota por nota, con el paso apagado en silencio");
             check (onGrid, "Grilla: cada nota en la grilla de semicorcheas");
             check (countOns (out) == countOffs (out), "Grilla: on = off");
+            const int bass = arp::pitchForTone (9, chord::Menor, 0, play, 0);
+            check (ons[4].second < bass, "5ta abajo suena debajo del grave");
         }
 
-        // Acorde en cada paso (Llenar con Acorde): 5 notas por paso, 16 pasos por compas
-        p.arpFill (6);
+        // Acorde en cada paso: 5 notas por paso, 16 pasos por compas
+        p.setArpPattern ({ { true, 0, 2, arp::ModChord } });
         {
             auto out = holdBars (1.0);
             check (countOns (out) == 16 * 5 && countOns (out) == countOffs (out), "Modificador Acorde: el acorde entero en cada paso");
         }
 
         // Dividir x3 en el primer paso de "Arriba" (4 pasos): 3 + 1 + 1 + 1 por vuelta, 4 vueltas por compas
-        p.arpFill (0);
+        p.setArpPattern (arriba);
         { auto st = p.getArpStep (0); st.mod = arp::ModDiv3; p.setArpStep (0, st); }
         {
             auto out = holdBars (1.0);
@@ -307,7 +317,7 @@ int main()
         }
 
         // Ligado a 2 pasos: la nota sigue sonando cuando empieza la siguiente (se superponen)
-        p.arpFill (0);
+        p.setArpPattern (arriba);
         { auto st = p.getArpStep (0); st.len4 = 8; p.setArpStep (0, st); }
         {
             auto out = holdBars (1.0);
@@ -319,7 +329,7 @@ int main()
         }
 
         // Octavas 2: la segunda vuelta suena una octava mas arriba
-        p.arpFill (0);
+        p.setArpPattern (arriba);
         setParam (p, "arpOctaves", 2);
         {
             auto ons = notesOn (holdBars (1.0));
@@ -380,12 +390,12 @@ int main()
         setParam (p, "arpLatch", 0.0f);
 
         // Funciones desde el procesador
-        p.arpFill (0);
+        p.setArpPattern (arriba);
         p.arpApply (arp::FnDuplicate);
         check (p.arpLength() == 8, "Funcion Duplicar: 4 -> 8 pasos");
 
         // Exporta la progresion con el arpegio: Arriba = 16 notas por compas
-        p.arpFill (0);
+        p.setArpPattern (arriba);
         for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Arpegio);
         const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chordadicto_arp.mid");
         p.exportMidi (f);
@@ -403,7 +413,7 @@ int main()
         q.setStateInformation (mb.getData(), (int) mb.getSize());
         check (q.arpLength() == 5 && q.getArpStep (2).tone == 9 && q.getArpStep (2).mod == arp::ModOctUp,
                "Estado: la grilla del arp se recupera");
-        p.arpFill (0);
+        p.setArpPattern (arriba);
     }
 
     // 12) Arrastrar un pad: un compas de ese acorde
@@ -443,7 +453,10 @@ int main()
         for (int d = 1; d <= 7; ++d) setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), chord::Septima);
         setParam (p, "chordCol2", chord::Novena);
         check (p.chordNameFor (0) == "Am7" && p.chordNameFor (1) == "Bm7b5(b9)", "Color por pad sin 'Global'");
-        p.arpFill (8);
+        p.setArpPattern ({ { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 9, 4, 0 }, { true, -3, 4, 0 },
+                           { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 11, 4, 0 }, { true, 7, 8, 0 },
+                           { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 9, 4, 0 }, { false, 0, 4, 0 },
+                           { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 11, 4, 0 }, { true, 7, 4, 0 } });
         { auto st = p.getArpStep (15); st.mod = arp::ModDiv2; p.setArpStep (15, st); }
         { auto st = p.getArpStep (31); st.mod = arp::ModChord; st.len4 = 8; p.setArpStep (31, st); }
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());

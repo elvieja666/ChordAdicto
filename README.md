@@ -46,18 +46,19 @@ Cualquier pad puede ir en **Arpegio**. El arpegiador es una **grilla de hasta 32
 
 **Modificadores por paso:** +1 octava, +2 octavas, −1 octava, *Acorde* (el acorde entero en bloque), *Solo grave*, *Solo aguda*, *Dividir ×2 / ×3 / ×4* (repite el paso).
 
+La grilla arranca con 16 pasos en la fundamental (también *Funciones → Reiniciar*), para armar el patrón desde ahí. Los patrones guardados (presets) se van a sumar más adelante.
+
 Colores: naranja = fundamental grave, violeta = notas de la octava de arriba, azul = notas de la octava de abajo, verde = acorde, gris = el resto, borde vacío = paso apagado.
 
 | Control | Qué hace |
 |---|---|
-| **Llenar con** | Escribe la grilla con un orden (*Arriba*, *Abajo*, *Arriba y abajo*, *Spread*, *Escalera*, *Repetir x4*, *Acorde*, *Aleatorio*) o con un patrón de los MIDI de referencia (*Celda 3*, *Celda 3 corrida*, *3-3-2*, *Celda 4*, *Grave + celda*, *Ola*, *Bajo octavas*, *Pulso con hueco*). Después se edita a mano. |
 | **Pasos** | Largo del patrón: 1 a 32. |
 | **Velocidad** | 1/32, 1/16T, 1/16, 1/8T, 1/8 o 1/4. |
 | **Octavas** | 1 a 4: en cada vuelta el patrón sube una octava y después vuelve. |
 | **Registro** | Dónde cae la fundamental grave: Grave (C1-B1), Medio (C2-B2), Alto (C3-B3). |
 | **Arriba** | *Notas comunes*: al cambiar de acorde, las notas de arriba buscan las más cercanas a las del acorde de tónica. *Sigue acorde*: todo se traslada con la fundamental. |
 | **Latch** | El arp sigue sonando al soltar la tecla, hasta que tocás otro acorde o apagás el Latch. |
-| **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados, Todos cortos, Reiniciar. |
+| **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados, Todos cortos, Reiniciar (16 pasos en la fundamental). |
 
 El arpegio toca **solo notas del acorde**: si un paso tiene una nota que el acorde no tiene (por ejemplo una 6ta en una tríada, o una nota de un patrón de referencia), suena la nota del acorde más cercana, y la grilla la muestra así. El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na), con **sus4** la 4ta y con **Power** la 5ta. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla. Mientras suena, la grilla marca el paso que está tocando.
 

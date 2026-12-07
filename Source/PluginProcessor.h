@@ -70,14 +70,13 @@ public:
     // Arpegiador por pasos (hasta 32). La interfaz edita la grilla; el audio la lee.
     std::atomic<int>       arpDegree { 0 };        // ultimo acorde tocado en arpegio (por defecto, la tonica)
     std::atomic<long long> arpStepNow { -1 };      // paso absoluto que esta sonando (-1 = nada)
-    std::atomic<int>       arpFillIndex { 8 };     // ultimo "Llenar con" elegido
     std::atomic<int>       arpGridVersion { 0 };   // cambia cuando se edita la grilla
 
     chord::arp::Step getArpStep (int i) const;
     void setArpStep (int i, const chord::arp::Step&);
     int  arpLength() const;
     void setArpLength (int len);
-    void arpFill (int which);                      // llena la grilla (orden o patron de referencia)
+    void setArpPattern (const std::vector<chord::arp::Step>&);   // escribe la grilla entera (y su largo)
     void arpApply (int function);                  // duplicar, espejo, rotar, ...
     int  colourOf (int degree) const { return colourFor (degree); }
     juce::String chordNameAt (int degree) const { return chordNameFor (degree); }

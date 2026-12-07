@@ -575,32 +575,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     static_cast<juce::ToggleButton*> (controls.at ("arpLatch")->control.get())
         ->setTooltip (juce::CharPointer_UTF8 ("El arpegio sigue sonando cuando solt\xc3\xa1s la tecla, hasta que toques otro acorde."));
 
-    // Llenar con: ordenes y patrones de tus MIDI
+    // Funciones sobre la grilla
     {
-        int lastKind = -1;
-        for (int i = 0; i < (int) chord::arp::fills().size(); ++i)
-        {
-            const auto& f = chord::arp::fills()[(size_t) i];
-            if (f.kind != lastKind)
-            {
-                arpFillBox.addSectionHeading (f.kind == 0 ? juce::String (juce::CharPointer_UTF8 ("\xc3\x93rdenes"))
-                                                          : juce::String ("De tus MIDI de referencia"));
-                lastKind = f.kind;
-            }
-            arpFillBox.addItem (juce::String::fromUTF8 (f.name), i + 1);
-        }
-        arpFillBox.setSelectedId (proc.arpFillIndex.load() + 1, juce::dontSendNotification);
-        arpFillBox.setTooltip (juce::CharPointer_UTF8 ("Llena la grilla con un orden o un patr\xc3\xb3n. Despu\xc3\xa9s la pod\xc3\xa9s editar paso por paso."));
-        arpFillBox.onChange = [this]
-        {
-            if (arpFillBox.getSelectedId() > 0)
-            {
-                proc.arpFill (arpFillBox.getSelectedId() - 1);
-                arpGrid.repaint();
-            }
-        };
-        addAndMakeVisible (arpFillBox);
-
         arpFunctionsBtn.onClick = [this]
         {
             juce::PopupMenu m;
@@ -755,8 +731,6 @@ void ChordAdictoEditor::timerCallback()
 {
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
-    if (! arpFillBox.isPopupActive() && arpFillBox.getSelectedId() != proc.arpFillIndex.load() + 1)
-        arpFillBox.setSelectedId (proc.arpFillIndex.load() + 1, juce::dontSendNotification);
 
     // "V mayor" solo tiene efecto en Menor y Dorica
     const int scale = (int) proc.apvts.getRawParameterValue ("scale")->load();
@@ -802,12 +776,7 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
     section (sectionVoicing, "VOICING", accent);
     section (sectionRitmo,   "RITMO",   pink);
     section (sectionArp,     "ARPEGIO", violet);
-    if (! sectionArp.isEmpty())
-    {
-        g.setColour (dim);
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawText ("Llenar con", arpFillBox.getX(), arpFillBox.getY() - 16, 120, 16, juce::Justification::centredLeft);
-    }
+
 
     g.setColour (warm);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
@@ -906,7 +875,6 @@ void ChordAdictoEditor::resized()
         r.removeFromTop (8);
         arpGrid.setBounds (r);
 
-        arpFillBox.setBounds (arpRow.removeFromLeft (190).withTrimmedRight (8).withTrimmedTop (16));
         const std::pair<const char*, int> cols[] = {
             { "arpSteps", 70 }, { "arpRate", 86 }, { "arpOctaves", 76 }, { "arpReg", 86 }, { "arpCommon", 130 } };
         for (auto& [id, w] : cols)

@@ -244,34 +244,28 @@ int main()
         using namespace arp;
         std::array<arp::Step, maxSteps> g {};
 
-        // Llenar con ARP 05 escribe la melodia en la grilla y da lo mismo que el motor de roles
-        const int len05 = fill (11, g);
-        assert (len05 == 32);
-        Settings ref; ref.pattern = 3; ref.melody = 2; ref.top = 2; ref.reg = 2;
-        Settings play; play.reg = 2;
-        for (int i = 0; i < 32; ++i)
-            assert (pitchForTone (0, Menor, 0, play, g[(size_t) i].tone) == noteAt (0, Menor, 0, ref, i));
+        // Grilla por defecto: 16 pasos en la fundamental
+        assert (defaultGrid (g) == 16 && g[0].on && g[0].tone == 0 && g[15].on && ! g[16].on);
 
-        // Ordenes
-        assert (fill (0, g) == 4 && g[0].tone == 0 && g[1].tone == 2 && g[2].tone == 4 && g[3].tone == 7);
-        assert (fill (2, g) == 6);
-        assert (fill (6, g) == 1 && g[0].mod == ModChord);
-        assert (fill (5, g) == 16);
-        // Patrones cortos (largo 16) y con silencios
-        assert (fill (15, g) == 32 && ! g[4].on);
-        assert (fill (14, g) == 16 && g[0].len4 == 2);
+        auto arriba = [&g]
+        {
+            for (auto& st : g) st = arp::Step { false, 0, 4, ModNone };
+            const int t[] = { 0, 2, 4, 7 };
+            for (int i = 0; i < 4; ++i) g[(size_t) i] = arp::Step { true, t[i], 4, ModNone };
+        };
 
         // Funciones
-        fill (0, g);                                   // 0 2 4 7
+        arriba();                                      // 0 2 4 7
         assert (apply (FnDuplicate, g, 4) == 8 && g[4].tone == 0 && g[7].tone == 7);
-        fill (0, g);
+        arriba();
         assert (apply (FnMirror, g, 4) == 8 && g[4].tone == 7 && g[7].tone == 0);
-        fill (0, g);
+        arriba();
         apply (FnRotateLeft, g, 4);  assert (g[0].tone == 2 && g[3].tone == 0);
         apply (FnRotateRight, g, 4); assert (g[0].tone == 0 && g[3].tone == 7);
         apply (FnReverse, g, 4);     assert (g[0].tone == 7 && g[3].tone == 0);
         apply (FnAllShort, g, 4);    assert (g[2].len4 == 2);
         { int sum = 0; apply (FnShuffle, g, 4, 7); for (int i = 0; i < 4; ++i) sum += g[(size_t) i].tone; assert (sum == 13); }
+        assert (apply (FnInit, g, 4) == 16 && g[3].tone == 0);
 
         // Empaquetado
         arp::Step x { true, 23, 9, ModDiv3 };
