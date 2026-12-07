@@ -40,14 +40,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     toggle ("majorV",  "V mayor", false);
     toggle ("thru",    "Otras notas pasan", true);
 
-    choice ("colour",  "Color", namesOf (chord::numColours, chord::colourName), chord::Triada);
-
-    StringArray perDegreeColours { "Global" };
-    perDegreeColours.addArray (namesOf (chord::numColours, chord::colourName));
+    // Color de cada pad (el selector "todos" de la interfaz los cambia a todos juntos)
+    const auto colours = namesOf (chord::numColours, chord::colourName);
     const auto rhythms = namesOf (chord::numRhythms, chord::rhythmName);
     for (int d = 0; d < numDegrees; ++d)
     {
-        choice (degreeId ("col", d), "Color " + String (d + 1), perDegreeColours, 0);
+        choice (degreeId ("chordCol", d), "Color " + String (d + 1), colours, chord::Triada);
         choice (degreeId ("rhy", d), "Ritmo " + String (d + 1), rhythms, chord::Sostenido);
     }
 
@@ -109,11 +107,9 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.triggerBase  = 36 + 12 * (int) get ("trigOct");
     s.majorV       = get ("majorV") > 0.5f;
     s.thru         = get ("thru") > 0.5f;
-    s.globalColour = (int) get ("colour");
     for (int d = 0; d < numDegrees; ++d)
     {
-        const int c = (int) get (degreeId ("col", d));
-        s.colour[(size_t) d] = c == 0 ? s.globalColour : c - 1;
+        s.colour[(size_t) d] = (int) get (degreeId ("chordCol", d));
         s.rhythm[(size_t) d] = (int) get (degreeId ("rhy", d));
     }
     s.voicing.voices    = (int) get ("voices");

@@ -368,6 +368,9 @@ int main()
 
     // 10) Editor se crea sin romperse
     {
+        for (int d = 1; d <= 7; ++d) setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), chord::Septima);
+        setParam (p, "chordCol2", chord::Novena);
+        check (p.chordNameFor (0) == "Am7" && p.chordNameFor (1) == "Bm7b5(b9)", "Color por pad sin 'Global'");
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         check (ed != nullptr && ed->getWidth() > 0, "Editor");
         auto img = ed->createComponentSnapshot (ed->getLocalBounds());

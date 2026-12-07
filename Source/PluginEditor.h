@@ -81,6 +81,10 @@ private:
     std::vector<std::unique_ptr<ChordPad>> pads;
     ProgressionStrip strip;
 
+    juce::ComboBox allColours;   // cambia el color de todos los pads
+    juce::Label allColoursLabel, rhythmRowLabel;
+    void setAllColours (int colour);
+
     juce::TextButton recordBtn { "Grabar" }, clearBtn { "Limpiar" }, saveBtn { "Guardar .mid" };
     juce::Label hint;
     juce::TooltipWindow tooltips { this, 600 };

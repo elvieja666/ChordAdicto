@@ -16,6 +16,7 @@ namespace
 
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
+    constexpr int leftColW = 130;
     constexpr int sectionH = 124, arpH = 78, progH = 178;
 
     juce::Colour rhythmColour (int r)
@@ -303,12 +304,27 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     {
         pads.push_back (std::make_unique<ChordPad> (proc, d));
         addAndMakeVisible (*pads.back());
-        combo (degreeId ("col", d), {});
+        combo (degreeId ("chordCol", d), {});
         combo (degreeId ("rhy", d), {});
     }
 
     // Secciones
-    combo ("colour", "Color general");
+    // Color de todos los pads, a la izquierda
+    for (int c = 0; c < chord::numColours; ++c)
+        allColours.addItem (juce::String::fromUTF8 (chord::colourName (c)), c + 1);
+    allColours.setTextWhenNothingSelected ("Mezcla");
+    allColours.setJustificationType (juce::Justification::centred);
+    allColours.setTooltip (juce::CharPointer_UTF8 ("Cambia el color de todos los acordes. Despu\xc3\xa9s pod\xc3\xa9s cambiar cada uno abajo de su pad."));
+    allColours.onChange = [this] { if (allColours.getSelectedId() > 0) setAllColours (allColours.getSelectedId() - 1); };
+    addAndMakeVisible (allColours);
+
+    allColoursLabel.setText ("Color de todos", juce::dontSendNotification);
+    allColoursLabel.setFont (juce::FontOptions (12.0f));
+    addAndMakeVisible (allColoursLabel);
+    rhythmRowLabel.setText ("Ritmo", juce::dontSendNotification);
+    rhythmRowLabel.setFont (juce::FontOptions (12.0f));
+    rhythmRowLabel.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (rhythmRowLabel);
     knob ("voices", "Voces");
     knob ("register", "Registro");
     toggle ("open", "Abierto");
@@ -429,8 +445,33 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::toggle (const juce::String& id, c
     return ref;
 }
 
+void ChordAdictoEditor::setAllColours (int colour)
+{
+    for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
+        if (auto* p = proc.apvts.getParameter (degreeId ("chordCol", d)))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) colour));
+            p->endChangeGesture();
+        }
+}
+
 void ChordAdictoEditor::timerCallback()
 {
+    // "Color de todos" muestra el color si todos los pads coinciden; si no, "Mezcla"
+    {
+        int common = -1;
+        bool same = true;
+        for (int d = 0; d < ChordAdictoProcessor::numDegrees && same; ++d)
+        {
+            const int c = proc.colourFor (d);
+            if (common < 0) common = c; else same = c == common;
+        }
+        const int id = same ? common + 1 : 0;
+        if (allColours.getSelectedId() != id && ! allColours.isPopupActive())
+            allColours.setSelectedId (id, juce::dontSendNotification);
+    }
+
     // "V mayor" solo tiene efecto en Menor y Dorica
     const int scale = (int) proc.apvts.getRawParameterValue ("scale")->load();
     controls.at ("majorV")->control->setEnabled (scale == chord::Menor || scale == chord::Dorica);
@@ -462,7 +503,15 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
         g.drawText (title, r.reduced (14, 6).removeFromTop (16), juce::Justification::centredLeft);
     };
-    section (sectionAcorde,  "ACORDE",  green);
+    section (sectionAcorde,  "ACORDES", green);
+    if (! sectionAcorde.isEmpty())
+    {
+        g.setColour (dim);
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawFittedText (juce::CharPointer_UTF8 ("Toc\xc3\xa1 un pad para escucharlo, arrastralo a la pista para llevarte el acorde."),
+                          sectionAcorde.reduced (14, 0).withTrimmedTop (30).withHeight (padH - 60),
+                          juce::Justification::topLeft, 5);
+    }
     section (sectionVoicing, "VOICING", accent);
     section (sectionRitmo,   "RITMO",   pink);
     section (sectionArp,     "ARPEGIO", violet);
@@ -501,8 +550,17 @@ void ChordAdictoEditor::resized()
 
     area.removeFromTop (gap);
 
-    // Pads
+    // Pads, con la columna de "color de todos" a la izquierda
     auto padRow = area.removeFromTop (padH + 2 * padComboH + 8);
+    sectionAcorde = padRow.removeFromLeft (leftColW);
+    padRow.removeFromLeft (gap);
+    {
+        auto c = sectionAcorde;
+        const int colourRowY = c.getY() + padH + 4;
+        allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
+        allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
+        rhythmRowLabel.setBounds (c.getX() + 8, colourRowY + padComboH + 4, c.getWidth() - 20, padComboH);
+    }
     const int padW = (padRow.getWidth() - gap * (ChordAdictoProcessor::numDegrees - 1)) / ChordAdictoProcessor::numDegrees;
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
     {
@@ -510,7 +568,7 @@ void ChordAdictoEditor::resized()
         padRow.removeFromLeft (gap);
         pads[(size_t) d]->setBounds (col.removeFromTop (padH));
         col.removeFromTop (4);
-        controls.at (degreeId ("col", d))->control->setBounds (col.removeFromTop (padComboH));
+        controls.at (degreeId ("chordCol", d))->control->setBounds (col.removeFromTop (padComboH));
         col.removeFromTop (4);
         controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));
     }
@@ -519,14 +577,8 @@ void ChordAdictoEditor::resized()
 
     // Secciones
     auto row = area.removeFromTop (sectionH);
-    sectionAcorde  = row.removeFromLeft (150);  row.removeFromLeft (gap);
-    sectionVoicing = row.removeFromLeft (330);  row.removeFromLeft (gap);
+    sectionVoicing = row.removeFromLeft (420);  row.removeFromLeft (gap);
     sectionRitmo   = row;
-
-    {
-        auto r = sectionAcorde.reduced (14, 0).withTrimmedTop (34);
-        place ("colour", r.removeFromTop (44));
-    }
     {
         auto r = sectionVoicing.reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (8);
         place ("voices", r.removeFromLeft (80));

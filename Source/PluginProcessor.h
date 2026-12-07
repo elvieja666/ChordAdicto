@@ -76,7 +76,6 @@ private:
         int key = 9, scale = chord::Menor, triggerBase = 48;
         bool majorV = false;
         bool thru = true;
-        int globalColour = chord::Triada;
         std::array<int, numDegrees> colour {}, rhythm {};
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
