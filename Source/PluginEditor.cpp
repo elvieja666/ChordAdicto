@@ -558,7 +558,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     toggle ("bass", "Bajo");
     toggle ("fold", "Ajustar al registro");
     static_cast<juce::ToggleButton*> (controls.at ("fold")->control.get())
-        ->setTooltip (juce::CharPointer_UTF8 ("Con voice leading Apagado: el acorde que se va muy arriba baja una octava para quedar cerca del registro. Apagado: los acordes suben en orden del i al VII."));
+        ->setTooltip (juce::CharPointer_UTF8 ("Prendido: cada acorde (con voice leading Apagado) y cada grado del arpegio se acomodan cerca del i, bajando una octava si se van muy arriba. Apagado: suben en orden del i al VII."));
     combo ("leading", "Voice leading");
     knob ("strum", "Strum");
     combo ("strumDir", juce::CharPointer_UTF8 ("Direcci\xc3\xb3n"));
@@ -732,9 +732,6 @@ void ChordAdictoEditor::timerCallback()
 {
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
-
-    // "Ajustar al registro" solo tiene efecto con voice leading Apagado
-    controls.at ("fold")->control->setEnabled ((int) proc.apvts.getRawParameterValue ("leading")->load() == chord::LeadOff);
 
     // "V mayor" solo tiene efecto en Menor y Dorica
     const int scale = (int) proc.apvts.getRawParameterValue ("scale")->load();

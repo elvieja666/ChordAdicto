@@ -131,6 +131,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.arp.reg         = (int) get ("arpReg");
     s.arp.commonTones = get ("arpCommon") < 0.5f;
     s.arp.majorV      = s.majorV;
+    s.arp.fold        = s.voicing.fold;
     s.arpStepBeats    = chord::arp::rates()[(size_t) juce::jlimit (0, (int) chord::arp::rates().size() - 1, (int) get ("arpRate"))].second;
     s.arpSteps        = juce::jlimit (1, chord::arp::maxSteps, (int) get ("arpSteps"));
     s.arpOctaves      = juce::jlimit (1, 4, (int) get ("arpOctaves"));

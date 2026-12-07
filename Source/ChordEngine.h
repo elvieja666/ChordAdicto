@@ -586,7 +586,18 @@ namespace arp
         bool eighths     = false;  // 1/8 en vez de 1/16
         bool shortNotes  = false;  // corto (~45%) en vez de ligado
         bool majorV      = false;  // el arp sobre el V usa la sensible (G# en A menor)
+        bool fold        = false;  // ajustar al registro: cada grado lo mas cerca posible del i
     };
+
+    // Fundamental grave del arp para un grado: el i en la octava del registro y cada grado
+    // por encima, en orden (del i al VII sin saltos). Con 'fold', lo mas cerca posible del i.
+    inline int degreeBass (int key, int scale, int degree, const Settings& s)
+    {
+        const int tonic = 36 + 12 * std::clamp (s.reg, 0, 2) + ((key % 12) + 12) % 12;   // Grave: i en la octava 1, Medio: 2, Alto: 3
+        int iv = scaleSteps (scale)[(size_t) std::clamp (degree, 0, 6)];
+        if (s.fold && iv > 6) iv -= 12;
+        return tonic + iv;
+    }
 
     inline double stepBeats (const Settings& s) { return s.eighths ? 0.5 : 0.25; }
     inline double gateOf (const Settings& s)    { return s.shortNotes ? 0.45 : 1.0; }
@@ -683,8 +694,7 @@ namespace arp
     inline int pitchForTone (int key, int scale, int degree, const Settings& s, int tone, int colour = Triada)
     {
         const int d = std::clamp (degree, 0, 6);
-        const int rootPc = (key + scaleSteps (scale)[(size_t) d]) % 12;
-        const int bass = bassPitch (rootPc, s.reg);
+        const int bass = degreeBass (key, scale, d, s);
         if (tone == 0) return std::clamp (bass, 0, 127);
 
         auto pitchFor = [&] (int deg, int bassNote)
@@ -707,7 +717,7 @@ namespace arp
 
         if (s.commonTones)
         {
-            const int ref = pitchFor (0, bassPitch (key % 12, s.reg));
+            const int ref = pitchFor (0, degreeBass (key, scale, 0, s));
             const int pc = ((pitch % 12) + 12) % 12;
             int best = pitch, bestDist = 1000;
             for (int o = -1; o <= 10; ++o)

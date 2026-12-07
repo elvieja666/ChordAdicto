@@ -162,6 +162,24 @@ int main()
                 }
             }
 
+    // Arp: la fundamental sube en orden del i al VII; con "ajustar al registro" queda cerca del i
+    for (int key = 0; key < 12; ++key)
+        for (int sc = 0; sc < numScales; ++sc)
+        {
+            arp::Settings as;
+            int last = -1;
+            for (int d = 0; d < 7; ++d)
+            {
+                const int b = arp::pitchForTone (key, sc, d, as, 0);
+                assert (b > last);
+                last = b;
+            }
+            as.fold = true;
+            const int tonic = arp::pitchForTone (key, sc, 0, as, 0);
+            for (int d = 0; d < 7; ++d)
+                assert (std::abs (arp::pitchForTone (key, sc, d, as, 0) - tonic) <= 6);
+        }
+
     // Apagado + ajustar al registro: como antes, el iv de A menor baja una octava
     {
         VoicingSettings fs; fs.leading = LeadOff; fs.fold = true;
@@ -260,7 +278,7 @@ int main()
                             {
                                 arp::Settings x; x.pattern = pat; x.reg = reg; x.commonTones = ct == 1;
                                 x.melody = (key + d) % 4; x.top = (sc + d) % 4; x.fillEvery = d % 3;
-                                const int bass = arp::bassPitch ((key + scaleSteps (sc)[(size_t) d]) % 12, reg);
+                                const int bass = arp::degreeBass (key, sc, d, x);
                                 for (int st = 0; st < 64; ++st)
                                 {
                                     const int n = arp::noteAt (key, sc, d, x, st);
