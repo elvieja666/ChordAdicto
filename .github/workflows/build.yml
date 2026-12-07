@@ -44,6 +44,15 @@ jobs:
           echo "AU=$AU" >> "$GITHUB_ENV"
           echo "VST=$VST" >> "$GITHUB_ENV"
 
+      - name: Verificar binario universal
+        run: |
+          set -e
+          for b in "$AU/Contents/MacOS/ChordAdicto" "$VST/Contents/MacOS/ChordAdicto"; do
+            lipo -info "$b"
+            lipo -info "$b" | grep -q arm64
+            lipo -info "$b" | grep -q x86_64
+          done
+
       - name: Validar el AU (auval)
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
