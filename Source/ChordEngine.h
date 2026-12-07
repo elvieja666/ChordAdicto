@@ -226,6 +226,7 @@ struct VoicingSettings
     bool open        = false;  // abierto (drop 2)
     bool bass        = true;   // fundamental una octava abajo
     int  leading     = 1;      // Leading: Apagado, Fijo o Libre
+    bool fold        = false;  // Apagado + ajustar al registro: el acorde que se va muy arriba baja una octava
 };
 
 // Notas de las voces (sin bajo) relativas a la fundamental (clase de altura con rol).
@@ -429,7 +430,7 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
         default:
             // Posicion fundamental, ordenados como en el teclado: el i centrado en el registro
             // y cada grado por encima del i (del i al VII suben sin saltar)
-            if (home != nullptr)
+            if (home != nullptr && ! s.fold)
             {
                 const int homeRoot = centredRootPitch (*home, s);
                 const int root = homeRoot + ((c.rootPc - home->rootPc) % 12 + 12) % 12;

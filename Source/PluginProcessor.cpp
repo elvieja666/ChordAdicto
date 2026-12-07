@@ -54,6 +54,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return String (chord::noteName (v)); })));
     toggle ("open",      "Abierto", false);
     toggle ("bass",      "Bajo", true);
+    toggle ("fold",      "Ajustar al registro", false);
     choice ("leading",   "Voice leading", namesOf (chord::numLeadings, chord::leadingName), chord::LeadFixed);
 
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "strum", 1 }, "Strum",
@@ -118,6 +119,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.voicing.open      = get ("open") > 0.5f;
     s.voicing.bass      = get ("bass") > 0.5f;
     s.voicing.leading   = (int) get ("leading");
+    s.voicing.fold      = get ("fold") > 0.5f;
     s.strumMs   = get ("strum");
     s.strumDown = get ("strumDir") > 0.5f;
     s.pattern   = juce::jlimit (0, (int) chord::patterns().size() - 1, (int) get ("pattern"));

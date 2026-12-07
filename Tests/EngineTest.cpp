@@ -162,6 +162,22 @@ int main()
                 }
             }
 
+    // Apagado + ajustar al registro: como antes, el iv de A menor baja una octava
+    {
+        VoicingSettings fs; fs.leading = LeadOff; fs.fold = true;
+        const auto home = buildChord (9, Menor, 0, Triada);
+        std::vector<int> p1, p2;
+        voice (buildChord (9, Menor, 2, Triada), fs, p1, &home);   // C
+        voice (buildChord (9, Menor, 3, Triada), fs, p2, &home);   // Dm
+        assert (p2.front() < p1.front());
+        for (int d = 0; d < 7; ++d)
+        {
+            std::vector<int> pv;
+            voice (buildChord (9, Menor, d, Triada), fs, pv, &home);
+            assert (std::abs (meanOf (pv) - 60.0) <= 7.0);   // todos cerca del registro
+        }
+    }
+
     // Bajo: siempre en la misma franja (no salta de octava)
     for (int mode : { (int) LeadFixed, (int) LeadFree })
     {

@@ -30,6 +30,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Registro** | Alrededor de qué nota se ubican los acordes. |
 | | **Abierto** | Voicing abierto (drop 2): más aire entre las voces. |
 | | **Bajo** | Agrega la fundamental abajo, siempre en la misma franja (una octava debajo del registro), sin saltos de octava. |
+| | **Ajustar al registro** | Solo con voice leading *Apagado*: el acorde que se va muy arriba baja una octava para quedar cerca del registro (los acordes no suben en orden, pero se mantienen en la misma zona). |
 | | **Voice leading** | *Fijo* (por defecto): cada acorde tiene siempre el mismo voicing, elegido lo más cerca posible del acorde de tónica. Si vas a otro acorde y volvés, suena igual. *Libre*: cada acorde busca la inversión más cercana al anterior, así que el mismo acorde puede sonar distinto según de dónde venga. *Apagado*: posición fundamental, ordenados como en el teclado: el i centrado en el registro y cada grado más arriba que el anterior hasta el VII (sin saltos de octava en el medio), con el bajo una octava abajo de la fundamental. |
 | Ritmo | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
 | | **Patrón stab** | Negras, Corcheas, Semicorcheas, Contratiempo house, Dembow 3-3-2, Perreo, Piano house (2 compases), Síncopa. |
