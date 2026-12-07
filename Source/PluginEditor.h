@@ -30,9 +30,19 @@ class ArpStepGrid : public juce::Component, public juce::SettableTooltipClient
 public:
     explicit ArpStepGrid (ChordAdictoProcessor& p) : proc (p) {}
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
     ChordAdictoProcessor& proc;
+    int dragStep = -1, dragStartTone = 0;
+    bool dragged = false;
+
+    juce::Rectangle<float> cellBounds (int i) const;
+    int stepAt (juce::Point<float>) const;
+    void showStepMenu (int i);
 };
 
 // Franja de la progresion: un casillero por compas. Click = elegir casillero,
@@ -94,6 +104,8 @@ private:
     ProgressionStrip strip;
     ArpStepGrid arpGrid { proc };
 
+    juce::ComboBox arpFillBox;      // "Llenar con": ordenes y patrones de referencia
+    juce::TextButton arpFunctionsBtn { "Funciones" };
     juce::ComboBox allColours, allRhythms;   // cambian el color / el ritmo de todos los pads
     juce::Label allColoursLabel;
     void setAll (const char* prefix, int value);

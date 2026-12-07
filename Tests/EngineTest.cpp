@@ -239,6 +239,61 @@ int main()
         std::printf ("Arp A menor i -> iv (notas comunes): %s -> %s\n", noteName (topI).c_str(), noteName (topIV).c_str());
     }
 
+    // ---- Arpegiador por pasos ----
+    {
+        using namespace arp;
+        std::array<arp::Step, maxSteps> g {};
+
+        // Llenar con ARP 05 escribe la melodia en la grilla y da lo mismo que el motor de roles
+        const int len05 = fill (11, g);
+        assert (len05 == 32);
+        Settings ref; ref.pattern = 3; ref.melody = 2; ref.top = 2; ref.reg = 2;
+        Settings play; play.reg = 2;
+        for (int i = 0; i < 32; ++i)
+            assert (pitchForTone (0, Menor, 0, play, g[(size_t) i].tone) == noteAt (0, Menor, 0, ref, i));
+
+        // Ordenes
+        assert (fill (0, g) == 4 && g[0].tone == 0 && g[1].tone == 2 && g[2].tone == 4 && g[3].tone == 7);
+        assert (fill (2, g) == 6);
+        assert (fill (6, g) == 1 && g[0].mod == ModChord);
+        assert (fill (5, g) == 16);
+        // Patrones cortos (largo 16) y con silencios
+        assert (fill (15, g) == 32 && ! g[4].on);
+        assert (fill (14, g) == 16 && g[0].len4 == 2);
+
+        // Funciones
+        fill (0, g);                                   // 0 2 4 7
+        assert (apply (FnDuplicate, g, 4) == 8 && g[4].tone == 0 && g[7].tone == 7);
+        fill (0, g);
+        assert (apply (FnMirror, g, 4) == 8 && g[4].tone == 7 && g[7].tone == 0);
+        fill (0, g);
+        apply (FnRotateLeft, g, 4);  assert (g[0].tone == 2 && g[3].tone == 0);
+        apply (FnRotateRight, g, 4); assert (g[0].tone == 0 && g[3].tone == 7);
+        apply (FnReverse, g, 4);     assert (g[0].tone == 7 && g[3].tone == 0);
+        apply (FnAllShort, g, 4);    assert (g[2].len4 == 2);
+        { int sum = 0; apply (FnShuffle, g, 4, 7); for (int i = 0; i < 4; ++i) sum += g[(size_t) i].tone; assert (sum == 13); }
+
+        // Empaquetado
+        arp::Step x { true, 23, 9, ModDiv3 };
+        const arp::Step y = unpack (pack (x));
+        assert (y.on && y.tone == 23 && y.len4 == 9 && y.mod == ModDiv3);
+
+        // Lo que suena en un paso
+        Hit h[8];
+        const std::vector<int> chordNotes { 45, 52, 57, 60, 64 };
+        assert (hitsFor ({ true, 2, 4, ModNone }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].dur == 0.25);
+        assert (hitsFor ({ true, 2, 8, ModNone }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].dur == 0.5);     // ligado 2 pasos
+        assert (hitsFor ({ true, 2, 4, ModChord }, 60, chordNotes, 0.25, h, 8) == 5);
+        assert (hitsFor ({ true, 2, 4, ModDiv3 }, 60, chordNotes, 0.25, h, 8) == 3 && std::abs (h[2].start - 0.25 * 2 / 3) < 1e-9);
+        assert (hitsFor ({ true, 2, 4, ModOctUp }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].note == 72);
+        assert (hitsFor ({ true, 2, 4, ModLowest }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].note == 45);
+        assert (hitsFor ({ false, 2, 4, ModNone }, 60, chordNotes, 0.25, h, 8) == 0);
+
+        // Nombres
+        assert (toneName (0) == "Fund" && toneName (2) == "3ra" && toneName (7) == "8va" && toneName (9) == "10ma");
+        assert (toneName (2, Sus4) == "4ta" && toneName (9, Sus2) == "9na" && toneName (16) == "10ma +1");
+    }
+
     std::printf ("OK\n");
     return 0;
 }

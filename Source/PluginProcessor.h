@@ -67,12 +67,19 @@ public:
     std::atomic<uint32_t> activeDegreeMask { 0 };
     std::atomic<int>      playingSlot { -1 };
 
-    // Grilla de pasos del arpegio
+    // Arpegiador por pasos (hasta 32). La interfaz edita la grilla; el audio la lee.
     std::atomic<int>       arpDegree { 0 };        // ultimo acorde tocado en arpegio (por defecto, la tonica)
-    std::atomic<long long> arpStepNow { -1 };      // paso que esta sonando (-1 = nada)
-    struct ArpCell { int note; int kind; int degree; };   // kind: 0 otra nota, 1 grave, 2 nota de arriba, 3 silencio
-                                                           // degree: grado sobre la fundamental (0 = 8va, 1 = 9na, 2 = 3ra, 4 = 5ta ..., 7 = 2da)
-    std::array<ArpCell, 16> arpBar (int degree, long long firstStep) const;
+    std::atomic<long long> arpStepNow { -1 };      // paso absoluto que esta sonando (-1 = nada)
+    std::atomic<int>       arpFillIndex { 8 };     // ultimo "Llenar con" elegido
+    std::atomic<int>       arpGridVersion { 0 };   // cambia cuando se edita la grilla
+
+    chord::arp::Step getArpStep (int i) const;
+    void setArpStep (int i, const chord::arp::Step&);
+    int  arpLength() const;
+    void setArpLength (int len);
+    void arpFill (int which);                      // llena la grilla (orden o patron de referencia)
+    void arpApply (int function);                  // duplicar, espejo, rotar, ...
+    int  colourOf (int degree) const { return colourFor (degree); }
     juce::String chordNameAt (int degree) const { return chordNameFor (degree); }
     std::atomic<int>      progressionVersion { 0 };   // cambia cuando se escribe un casillero
 
@@ -93,6 +100,9 @@ private:
         int progLen = 4;
         bool progPlay = false;
         chord::arp::Settings arp;
+        double arpStepBeats = 0.25;
+        int arpSteps = 16, arpOctaves = 1;
+        bool arpLatch = false;
     };
     Settings readSettings() const;
     void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev) const;
@@ -117,10 +127,11 @@ private:
         // stab
         bool stabSounding = false;
         double stabOffPpq = 0.0, lastFiredPpq = -1.0e9, pressPpq = 0.0, prevPpqEnd = 0.0;
-        // arpegio: una sola nota sonando a la vez
-        bool arpSounding = false;
-        int arpNote = -1;
-        double arpOffPpq = 0.0;
+        // arpegio: notas programadas (pueden superponerse: acordes, ligaduras, divisiones)
+        struct ArpNote { int note; double onPpq, offPpq; bool started; };
+        std::array<ArpNote, 48> arpNotes {};
+        int numArpNotes = 0;
+        bool latched = false;
     };
 
     struct BlockTiming
@@ -140,11 +151,14 @@ private:
     enum { idUiBase = 100000, idProgression = 200000 };
 
     void pressChord (int id, int channel, int degree, int velocity, int pos, const Settings&, BlockTiming&, bool fromUser);
-    void releaseChord (int id, int pos);
+    void releaseChord (int id, int pos, bool force = false);
     void releaseAll (int pos);
     void scheduleStrums (const BlockTiming&);
     void scheduleStabs (const Settings&, const BlockTiming&);
     void scheduleArps (const Settings&, const BlockTiming&);
+    void queueArpStep (ActiveChord&, const Settings&, long long k, double stepStartPpq);
+    int  arpHits (const Settings&, int degree, const std::vector<int>& chordNotes, long long k, chord::arp::Hit* out, int maxOut) const;
+    void arpNotesOff (ActiveChord&, int pos);
     void emitNote (int pos, bool on, int channel, int note, int velocity);
     void updateDegreeMask();
 
@@ -152,6 +166,8 @@ private:
     std::vector<RawEvent> raw;
     std::array<std::array<uint8_t, 128>, 16> noteCount {};
     std::vector<int> previousVoicing;
+    std::array<std::atomic<uint32_t>, chord::arp::maxSteps> arpGrid {};
+    bool latchOn = false;
     juce::int64 sampleCounter = 0;
     double freePpq = 0.0, sampleRateHz = 44100.0;
     std::atomic<double> lastBpm { 120.0 };

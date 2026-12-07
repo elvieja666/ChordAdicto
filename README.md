@@ -35,27 +35,31 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Patrón stab** | Negras, Corcheas, Semicorcheas, Contratiempo house, Dembow 3-3-2, Perreo, Piano house (2 compases), Síncopa. |
 | | **Gate / Swing** | Largo de cada golpe y swing de las semicorcheas. |
 
-### Arpegio
+### Arpegio (por pasos)
 
-Cualquier pad puede ir en **Arpegio** (ritmo de abajo del pad). El arp toca una nota a la vez, en la grilla del proyecto, y se arma con **roles** sobre el acorde: **B** = la fundamental grave, **5** = quinta, **8** = octava, **A** = la nota de arriba, que va haciendo una melodía corta.
+Cualquier pad puede ir en **Arpegio**. El arpegiador es una **grilla de hasta 32 pasos** (dos filas de 16): cada paso toca una nota del acorde, nombrada por su función respecto de la fundamental (*Fund*, *3ra*, *5ta*, *8va*, *10ma*, *12da*…).
+
+**Editar la grilla**
+- **Click:** prende o apaga el paso. Prender un paso fuera del patrón lo alarga hasta ahí.
+- **Arrastrar arriba/abajo** (o la rueda del mouse): cambia la nota del paso.
+- **Click derecho:** nota, largo (25% a 100%, o ligado a 2, 3 o 4 pasos), modificador y *Terminar el patrón acá*.
+
+**Modificadores por paso:** +1 octava, +2 octavas, −1 octava, *Acorde* (el acorde entero en bloque), *Solo grave*, *Solo aguda*, *Dividir ×2 / ×3 / ×4* (repite el paso).
+
+Colores: naranja = fundamental grave, violeta = notas de la octava de arriba, verde = acorde, gris = el resto, borde vacío = paso apagado.
 
 | Control | Qué hace |
 |---|---|
-| **Patrón** | *Celda 3* (B-5-A, cinco veces + octava), *Celda 3 corrida* (cruza las barras de compás), *3-3-2*, *Celda 4* (B-5-8-A), *Grave + celda*, *Ola* (sube por saltos 1-5-8-12, baja por grado 9-10-8-5), *Bajo octavas* (línea de bajo con saltos de octava), *Pulso con hueco*, *Sube 1-3-5-8*, *Ida y vuelta*. |
-| **Melodía arriba** | Cómo se mueve la nota A: *Fija*, *Vecinas* (0, +1, 0, +2), *Escalera* (0, 0, 0, +1, +2, +3, +1, +2), *Baja*. En pasos de la escala. |
-| **Nota de arriba** | Desde dónde arranca A: 3ra, 5ta, 9na u octava. |
+| **Llenar con** | Escribe la grilla con un orden (*Arriba*, *Abajo*, *Arriba y abajo*, *Spread*, *Escalera*, *Repetir x4*, *Acorde*, *Aleatorio*) o con un patrón de los MIDI de referencia (*Celda 3*, *Celda 3 corrida*, *3-3-2*, *Celda 4*, *Grave + celda*, *Ola*, *Bajo octavas*, *Pulso con hueco*). Después se edita a mano. |
+| **Pasos** | Largo del patrón: 1 a 32. |
+| **Velocidad** | 1/32, 1/16T, 1/16, 1/8T, 1/8 o 1/4. |
+| **Octavas** | 1 a 4: en cada vuelta el patrón sube una octava y después vuelve. |
 | **Registro** | Dónde cae la fundamental grave: Grave (C1-B1), Medio (C2-B2), Alto (C3-B3). |
-| **Arriba** | *Notas comunes*: al cambiar de acorde, las notas de arriba buscan las más cercanas a las del acorde de tónica y solo se mueve el grave. *Sigue acorde*: todo el patrón se traslada con la fundamental. |
-| **Remate** | Las dos últimas semicorcheas suben por grado hacia la nota de arriba: cada compás, cada 2 o cada 4. |
-| **Velocidad** | 1/16 o 1/8. |
-| **Largo** | Ligado (cada nota hasta la siguiente) o Corto (~45%). |
-| **Hueco** | Silencio en los pasos 5 y 13 de cada compás. |
+| **Arriba** | *Notas comunes*: al cambiar de acorde, las notas de arriba buscan las más cercanas a las del acorde de tónica. *Sigue acorde*: todo se traslada con la fundamental. |
+| **Latch** | El arp sigue sonando al soltar la tecla, hasta que tocás otro acorde o apagás el Latch. |
+| **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados, Todos cortos, Reiniciar. |
 
-Abajo de los controles, la fila **Pasos** muestra las 16 semicorcheas del compás y qué función tiene cada nota respecto de la fundamental: *Fund*, *3ra*, *5ta*, *7ma*, *8va*, *9na*… (naranja = grave, violeta = nota de arriba, vacío = silencio). Se actualiza al cambiar cualquier opción y, mientras suena, marca el paso que está tocando. Muestra el último acorde que tocaste en arpegio; si todavía no tocaste ninguno, muestra el i.
-
-El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na una octava arriba), con **sus4** la 4ta y con **Power** la 5ta.
-
-Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla.
+El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na), con **sus4** la 4ta y con **Power** la 5ta. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla. Mientras suena, la grilla marca el paso que está tocando.
 
 Los stabs siguen el tempo del proyecto. Con el transporte parado, el patrón arranca cuando tocás.
 

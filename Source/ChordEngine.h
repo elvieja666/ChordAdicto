@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <string>
@@ -636,23 +637,20 @@ namespace arp
         }
     }
 
-    inline int noteAt (int key, int scale, int degree, const Settings& s, long long step, int colour = Triada)
+    // Altura MIDI de un "tono" del arp: 'tone' son pasos de escala sobre la fundamental grave
+    // (0 = Fund, 2 = 3ra, 4 = 5ta, 7 = 8va, 9 = 10ma ...). Tiene en cuenta el registro,
+    // las notas comunes, el V mayor y los colores sin 3ra (sus2, sus4, Power).
+    inline int pitchForTone (int key, int scale, int degree, const Settings& s, int tone, int colour = Triada)
     {
-        const auto r = roleAt (s, step);
-        if (r.role == R) return -1;
-
         const int d = std::clamp (degree, 0, 6);
         const int rootPc = (key + scaleSteps (scale)[(size_t) d]) % 12;
         const int bass = bassPitch (rootPc, s.reg);
-        if (r.role == B) return std::clamp (bass, 0, 127);
-
-        const int steps = r.isTop ? topBase (s.top) + r.melodic : r.role;
+        if (tone == 0) return std::clamp (bass, 0, 127);
 
         auto pitchFor = [&] (int deg, int bassNote)
         {
             const auto st = stepsFor (scale, deg, s.majorV);
-            // pasos de escala (pueden ser negativos) desde la fundamental grave
-            const int idx = deg + steps;
+            const int idx = deg + tone;
             const int oct = (idx >= 0 ? idx / 7 : -((-idx + 6) / 7));
             const int within = idx - 7 * oct;
             return bassNote + st[(size_t) within] - st[(size_t) deg] + 12 * oct;
@@ -660,17 +658,15 @@ namespace arp
 
         int pitch = pitchFor (d, bass);
 
-        // sus2 / sus4 / Power: la 3ra se reemplaza, en la misma octava
         const int repl = thirdReplacement (colour);
-        if (repl >= 0 && ((steps % 7) + 7) % 7 == 2)
+        if (repl >= 0 && ((tone % 7) + 7) % 7 == 2)
         {
-            const int oct = steps >= 0 ? steps / 7 : -((-steps + 6) / 7);
+            const int oct = tone >= 0 ? tone / 7 : -((-tone + 6) / 7);
             pitch = bass + 12 * oct + repl;
         }
 
         if (s.commonTones)
         {
-            // misma funcion en el acorde de tonica: la nota de este acorde mas cercana a esa
             const int ref = pitchFor (0, bassPitch (key % 12, s.reg));
             const int pc = ((pitch % 12) + 12) % 12;
             int best = pitch, bestDist = 1000;
@@ -681,9 +677,268 @@ namespace arp
                 if (dist < bestDist) { bestDist = dist; best = cand; }
             }
             pitch = best;
-            while (pitch <= bass) pitch += 12;   // nunca por debajo del grave
+            while (pitch <= bass) pitch += 12;
         }
         return std::clamp (pitch, 0, 127);
+    }
+
+    // Tono (pasos sobre la fundamental) de un rol de los patrones de referencia, o -1 si es silencio
+    inline int toneForRole (const Settings& s, long long step)
+    {
+        const auto r = roleAt (s, step);
+        if (r.role == R) return -1;
+        if (r.role == B) return 0;
+        return r.isTop ? topBase (s.top) + r.melodic : r.role;
+    }
+
+    inline int noteAt (int key, int scale, int degree, const Settings& s, long long step, int colour = Triada)
+    {
+        const int tone = toneForRole (s, step);
+        return tone < 0 ? -1 : pitchForTone (key, scale, degree, s, tone, colour);
+    }
+
+    // =======================================================================
+    //  Arpegiador por pasos (grilla de hasta 32 pasos)
+    // =======================================================================
+    constexpr int maxSteps = 32;
+
+    enum Modifier { ModNone = 0, ModOctUp, ModTwoOctUp, ModOctDown, ModChord, ModLowest, ModHighest,
+                    ModDiv2, ModDiv3, ModDiv4, numModifiers };
+
+    inline const char* modifierName (int m)
+    {
+        static const char* n[] = { "Ninguno", "+1 octava", "+2 octavas", "-1 octava", "Acorde",
+                                   "Solo grave", "Solo aguda", "Dividir x2", "Dividir x3", "Dividir x4" };
+        return n[std::clamp (m, 0, (int) numModifiers - 1)];
+    }
+    inline const char* modifierShort (int m)
+    {
+        static const char* n[] = { "", "+8", "+16", "-8", "Ac", "Gr", "Ag", "x2", "x3", "x4" };
+        return n[std::clamp (m, 0, (int) numModifiers - 1)];
+    }
+
+    struct Step
+    {
+        bool on   = true;
+        int  tone = 0;     // pasos de escala sobre la fundamental grave (0..28)
+        int  len4 = 4;     // largo en cuartos de paso: 1 = 25%, 4 = 100% (ligado), 8 = dos pasos ...
+        int  mod  = ModNone;
+    };
+
+    constexpr int maxTone = 28;   // 4 octavas
+
+    inline uint32_t pack (const Step& st)
+    {
+        return (uint32_t) (st.on ? 1 : 0)
+             | ((uint32_t) std::clamp (st.tone, 0, 127) << 1)
+             | ((uint32_t) std::clamp (st.len4, 1, 16) << 8)
+             | ((uint32_t) std::clamp (st.mod, 0, 15) << 13);
+    }
+    inline Step unpack (uint32_t v)
+    {
+        Step st;
+        st.on   = (v & 1u) != 0;
+        st.tone = (int) ((v >> 1) & 127u);
+        st.len4 = std::clamp ((int) ((v >> 8) & 31u), 1, 16);
+        st.mod  = std::clamp ((int) ((v >> 13) & 15u), 0, (int) numModifiers - 1);
+        return st;
+    }
+
+    // Nombre de la funcion de un tono: Fund, 3ra, 5ta, 8va, 9na, 10ma ...
+    inline std::string toneName (int tone, int colour = Triada)
+    {
+        static const char* first[]  = { "Fund", "2da", "3ra", "4ta", "5ta", "6ta", "7ma" };
+        static const char* second[] = { "8va", "9na", "10ma", "11na", "12da", "13ra", "14ta" };
+        int t = std::max (0, tone);
+        // los colores sin 3ra la reemplazan (sus2 -> 2da, sus4 -> 4ta, Power -> 5ta)
+        if (t % 7 == 2 && thirdReplacement (colour) >= 0)
+            t += (colour == Sus2 ? -1 : colour == Sus4 ? 1 : 2);
+        const int oct = t / 7, deg = t % 7;
+        if (oct == 0) return first[deg];
+        if (oct == 1) return second[deg];
+        return std::string (second[deg]) + " +" + std::to_string (oct - 1);   // una octava (o mas) por encima
+    }
+
+    // ---- Llenar la grilla -------------------------------------------------
+    struct Fill { const char* name; int kind; int arg; };   // kind 0 = orden, 1 = patron de referencia
+
+    inline const std::vector<Fill>& fills()
+    {
+        static const std::vector<Fill> f {
+            { "Arriba",              0, 0 },
+            { "Abajo",               0, 1 },
+            { "Arriba y abajo",      0, 2 },
+            { "Spread",              0, 3 },
+            { "Escalera",            0, 4 },
+            { "Repetir x4",          0, 5 },
+            { "Acorde",              0, 6 },
+            { "Aleatorio",           0, 7 },
+            { "Celda 3 (ARP 01)",    1, 0 },
+            { "Celda 3 corrida (07)",1, 1 },
+            { "3-3-2",               1, 2 },
+            { "Celda 4 (ARP 05)",    1, 3 },
+            { "Grave + celda (04)",  1, 4 },
+            { "Ola (ARP 02)",        1, 5 },
+            { "Bajo octavas (03)",   1, 6 },
+            { "Pulso con hueco (06)",1, 7 },
+        };
+        return f;
+    }
+
+    // Llena la grilla. Devuelve el largo del patron (1..32).
+    inline int fill (int which, std::array<Step, maxSteps>& g, unsigned seed = 1)
+    {
+        const auto& f = fills()[(size_t) std::clamp (which, 0, (int) fills().size() - 1)];
+        for (auto& st : g) st = Step { false, 0, 4, ModNone };
+
+        if (f.kind == 0)
+        {
+            static const int up[] = { 0, 2, 4, 7 };
+            std::vector<int> seq;
+            int len4 = 4, mod = ModNone;
+            switch (f.arg)
+            {
+                case 0: seq = { 0, 2, 4, 7 };                      break;   // arriba
+                case 1: seq = { 7, 4, 2, 0 };                      break;   // abajo
+                case 2: seq = { 0, 2, 4, 7, 4, 2 };                break;   // arriba y abajo
+                case 3: seq = { 0, 7, 2, 4 };                      break;   // spread: grave, aguda, 3ra, 5ta
+                case 4: seq = { 0, 2, 0, 4, 2, 7, 4, 2 };          break;   // escalera
+                case 5: seq = { 0,0,0,0, 2,2,2,2, 4,4,4,4, 7,7,7,7 }; break; // repetir x4
+                case 6: seq = { 0 }; mod = ModChord; len4 = 2;     break;   // acorde en cada paso, corto
+                default:                                                     // aleatorio
+                {
+                    unsigned x = seed ? seed : 1u;
+                    for (int i = 0; i < 16; ++i)
+                    {
+                        x = x * 1664525u + 1013904223u;
+                        seq.push_back (up[(x >> 24) % 4]);
+                    }
+                    break;
+                }
+            }
+            for (size_t i = 0; i < seq.size(); ++i)
+                g[i] = { true, seq[i], len4, mod };
+            return (int) seq.size();
+        }
+
+        // patrones de referencia (tus MIDI): la melodia queda escrita en la grilla
+        Settings s;
+        s.pattern = f.arg;
+        int len4 = 4;
+        switch (f.arg)
+        {
+            case 0: s.melody = 1; s.top = 1; break;              // ARP 01: vecinas desde la 5ta
+            case 1: s.melody = 0; s.top = 2; break;              // ARP 07: 9na
+            case 2: s.melody = 0; s.top = 0; break;              // 3-3-2 con la 3ra arriba
+            case 3: s.melody = 2; s.top = 2; break;              // ARP 05: escalera desde la 9na
+            case 4: s.melody = 0; s.top = 0; len4 = 2; break;    // ARP 04: corto, 3ra arriba
+            case 5: s.melody = 0; s.top = 0; break;              // ARP 02
+            case 6: s.melody = 0; s.top = 0; len4 = 2; break;    // ARP 03: corto
+            default: s.melody = 3; s.top = 3; break;             // ARP 06: baja desde la octava
+        }
+        for (int i = 0; i < maxSteps; ++i)
+        {
+            const int tone = toneForRole (s, i);
+            g[(size_t) i] = tone < 0 ? Step { false, 0, len4, ModNone } : Step { true, tone, len4, ModNone };
+        }
+        bool repeats = true;
+        for (int i = 0; i < 16; ++i)
+            repeats &= pack (g[(size_t) i]) == pack (g[(size_t) i + 16]);
+        return repeats ? 16 : 32;
+    }
+
+    // ---- Funciones sobre la grilla (como las de Omnisphere) -----------------
+    enum Function { FnDuplicate = 0, FnMirror, FnRotateLeft, FnRotateRight, FnReverse, FnShuffle,
+                    FnAllLegato, FnAllShort, FnInit, numFunctions };
+
+    inline const char* functionName (int f)
+    {
+        static const char* n[] = { "Duplicar", "Duplicar en espejo", "Rotar a la izquierda", "Rotar a la derecha",
+                                   "Invertir el orden", "Mezclar", "Todos ligados", "Todos cortos", "Reiniciar" };
+        return n[std::clamp (f, 0, (int) numFunctions - 1)];
+    }
+
+    // Aplica la funcion a los primeros 'len' pasos. Devuelve el largo nuevo.
+    inline int apply (int fn, std::array<Step, maxSteps>& g, int len, unsigned seed = 1)
+    {
+        len = std::clamp (len, 1, maxSteps);
+        switch (fn)
+        {
+            case FnDuplicate:
+            {
+                const int n = std::min (len * 2, maxSteps);
+                for (int i = len; i < n; ++i) g[(size_t) i] = g[(size_t) (i - len)];
+                return n;
+            }
+            case FnMirror:
+            {
+                const int n = std::min (len * 2, maxSteps);
+                for (int i = len; i < n; ++i) g[(size_t) i] = g[(size_t) (2 * len - 1 - i)];
+                return n;
+            }
+            case FnRotateLeft:  std::rotate (g.begin(), g.begin() + 1, g.begin() + len);        return len;
+            case FnRotateRight: std::rotate (g.begin(), g.begin() + len - 1, g.begin() + len);  return len;
+            case FnReverse:     std::reverse (g.begin(), g.begin() + len);                      return len;
+            case FnShuffle:
+            {
+                unsigned x = seed ? seed : 1u;
+                for (int i = len - 1; i > 0; --i)
+                {
+                    x = x * 1664525u + 1013904223u;
+                    std::swap (g[(size_t) i], g[(size_t) ((x >> 16) % (unsigned) (i + 1))]);
+                }
+                return len;
+            }
+            case FnAllLegato: for (int i = 0; i < len; ++i) g[(size_t) i].len4 = 4; return len;
+            case FnAllShort:  for (int i = 0; i < len; ++i) g[(size_t) i].len4 = 2; return len;
+            case FnInit:
+            default:
+                return fill (0, g);
+        }
+    }
+
+    // Velocidades del arpegiador (en negras por paso)
+    inline const std::vector<std::pair<const char*, double>>& rates()
+    {
+        static const std::vector<std::pair<const char*, double>> r {
+            { "1/32", 0.125 }, { "1/16T", 1.0 / 6.0 }, { "1/16", 0.25 },
+            { "1/8T", 1.0 / 3.0 }, { "1/8", 0.5 }, { "1/4", 1.0 } };
+        return r;
+    }
+
+    // Lo que suena en un paso: hasta 8 notas, cada una con inicio y duracion (en negras, relativo al paso)
+    struct Hit { int note; double start; double dur; };
+
+    inline int hitsFor (const Step& st, int basePitch, const std::vector<int>& chordNotes,
+                        double stepBeats, Hit* out, int maxOut)
+    {
+        if (! st.on || maxOut <= 0) return 0;
+        const double dur = stepBeats * st.len4 / 4.0;
+        int n = 0;
+        auto add = [&] (int note, double start, double d)
+        {
+            if (n < maxOut && note >= 0 && note <= 127) out[n++] = { note, start, d };
+        };
+
+        switch (st.mod)
+        {
+            case ModOctUp:     add (basePitch + 12, 0, dur); break;
+            case ModTwoOctUp:  add (basePitch + 24, 0, dur); break;
+            case ModOctDown:   add (basePitch - 12, 0, dur); break;
+            case ModChord:     for (int x : chordNotes) add (x, 0, dur); break;
+            case ModLowest:    if (! chordNotes.empty()) add (chordNotes.front(), 0, dur); break;
+            case ModHighest:   if (! chordNotes.empty()) add (chordNotes.back(), 0, dur); break;
+            case ModDiv2: case ModDiv3: case ModDiv4:
+            {
+                const int k = st.mod == ModDiv2 ? 2 : st.mod == ModDiv3 ? 3 : 4;
+                const double sub = stepBeats / k;
+                const double subDur = sub * std::min (1.0, st.len4 / 4.0);
+                for (int i = 0; i < k; ++i) add (basePitch, sub * i, subDur);
+                break;
+            }
+            default: add (basePitch, 0, dur); break;
+        }
+        return n;
     }
 } // namespace arp
 
