@@ -51,7 +51,7 @@ Cualquier pad puede ir en **Arpegio** (ritmo de abajo del pad). El arp toca una 
 | **Largo** | Ligado (cada nota hasta la siguiente) o Corto (~45%). |
 | **Hueco** | Silencio en los pasos 5 y 13 de cada compás. |
 
-Abajo de los controles, la fila **Pasos** muestra las 16 semicorcheas del compás y qué nota toca cada una (naranja = grave, violeta = nota de arriba, vacío = silencio). Se actualiza al cambiar cualquier opción y, mientras suena, marca el paso que está tocando. Muestra el último acorde que tocaste en arpegio; si todavía no tocaste ninguno, muestra el i.
+Abajo de los controles, la fila **Pasos** muestra las 16 semicorcheas del compás y qué función tiene cada nota respecto de la fundamental: *Fund*, *3ra*, *5ta*, *7ma*, *8va*, *9na*… (naranja = grave, violeta = nota de arriba, vacío = silencio). Se actualiza al cambiar cualquier opción y, mientras suena, marca el paso que está tocando. Muestra el último acorde que tocaste en arpegio; si todavía no tocaste ninguno, muestra el i.
 
 Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla.
 

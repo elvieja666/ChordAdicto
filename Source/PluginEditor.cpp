@@ -190,9 +190,12 @@ void ArpStepGrid::paint (juce::Graphics& g)
 
         if (c.note >= 0)
         {
+            // funcion de la nota respecto de la fundamental, no el nombre de la nota
+            static const char* names[] = { "8va", "9na", "3ra", "4ta", "5ta", "6ta", "7ma" };
+            const juce::String fn = c.kind == 1 ? juce::String ("Fund") : juce::String (names[c.degree]);
             g.setColour (ink);
             g.setFont (juce::FontOptions (w < 40.0f ? 11.0f : 12.5f, juce::Font::bold));
-            g.drawText (juce::String (chord::noteName (c.note)), cell.withTrimmedTop (10.0f), juce::Justification::centred);
+            g.drawText (fn, cell.withTrimmedTop (10.0f), juce::Justification::centred);
         }
     }
 }

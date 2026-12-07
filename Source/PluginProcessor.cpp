@@ -763,7 +763,12 @@ std::array<ChordAdictoProcessor::ArpCell, 16> ChordAdictoProcessor::arpBar (int 
         if (n < 0)                       kind = 3;
         else if (r.role == chord::arp::B) kind = 1;
         else if (r.isTop)                kind = 2;
-        out[(size_t) i] = { n, kind };
+
+        // grado respecto de la fundamental (en pasos de escala, sin octava)
+        int steps = 0;
+        if (r.role != chord::arp::B && r.role != chord::arp::R)
+            steps = r.isTop ? chord::arp::topBase (s.arp.top) + r.melodic : r.role;
+        out[(size_t) i] = { n, kind, ((steps % 7) + 7) % 7 };
     }
     return out;
 }
