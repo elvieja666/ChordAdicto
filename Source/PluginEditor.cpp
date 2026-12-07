@@ -17,7 +17,7 @@ namespace
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
     constexpr int leftColW = 130;
-    constexpr int sectionH = 124, arpH = 78, progH = 178;
+    constexpr int sectionH = 124, arpH = 78 + 66, progH = 178;
 
     juce::Colour rhythmColour (int r)
     {
@@ -131,6 +131,70 @@ void ChordPad::mouseUp (const juce::MouseEvent&)
 {
     stopPreview();
     dragging = false;
+}
+
+// ============================================================================
+//  ArpStepGrid
+// ============================================================================
+void ArpStepGrid::paint (juce::Graphics& g)
+{
+    const long long now = proc.arpStepNow.load();
+    const int degree = juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load());
+    const long long firstStep = now >= 0 ? (now / 16) * 16 : 0;
+    const auto cells = proc.arpBar (degree, firstStep);
+
+    auto r = getLocalBounds().toFloat();
+
+    // a la izquierda: que acorde se esta mostrando
+    auto label = r.removeFromLeft (70.0f);
+    g.setColour (dim);
+    g.setFont (juce::FontOptions (11.0f));
+    g.drawText ("Pasos", label.removeFromTop (16.0f), juce::Justification::centredLeft);
+    g.setColour (text);
+    g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    g.drawText (proc.chordNameAt (degree), label, juce::Justification::centredLeft);
+
+    const float groupGap = 8.0f, cellGap = 3.0f;
+    const float w = (r.getWidth() - 3 * groupGap - 12 * cellGap) / 16.0f;
+    float x = r.getX();
+    for (int i = 0; i < 16; ++i)
+    {
+        if (i > 0) x += (i % 4 == 0) ? groupGap : cellGap;
+        auto cell = juce::Rectangle<float> (x, r.getY(), w, r.getHeight());
+        x += w;
+
+        const auto c = cells[(size_t) i];
+        const bool playing = now >= 0 && (now % 16) == i;
+
+        juce::Colour fill = panel2, ink = text;
+        if (c.kind == 1) { fill = warm.withAlpha (0.85f);   ink = juce::Colour (0xff1b1b1b); }   // grave
+        if (c.kind == 2) { fill = violet.withAlpha (0.9f);  ink = juce::Colour (0xff1b1b1b); }   // nota de arriba
+        if (c.kind == 3) { fill = juce::Colours::transparentBlack; }                           // silencio
+
+        g.setColour (fill);
+        g.fillRoundedRectangle (cell, 5.0f);
+        if (c.kind == 3)
+        {
+            g.setColour (dim.withAlpha (0.6f));
+            g.drawRoundedRectangle (cell.reduced (0.5f), 5.0f, 1.0f);
+        }
+        if (playing)
+        {
+            g.setColour (text);
+            g.drawRoundedRectangle (cell.reduced (0.5f), 5.0f, 2.0f);
+        }
+
+        g.setColour (c.kind == 0 || c.kind == 3 ? dim : ink.withAlpha (0.7f));
+        g.setFont (juce::FontOptions (9.5f));
+        g.drawText (juce::String (i + 1), cell.reduced (3.0f, 2.0f), juce::Justification::topLeft);
+
+        if (c.note >= 0)
+        {
+            g.setColour (ink);
+            g.setFont (juce::FontOptions (w < 40.0f ? 11.0f : 12.5f, juce::Font::bold));
+            g.drawText (juce::String (chord::noteName (c.note)), cell.withTrimmedTop (10.0f), juce::Justification::centred);
+        }
+    }
 }
 
 // ============================================================================
@@ -351,6 +415,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     combo ("progLen", "Largo");
     toggle ("progPlay", "Tocar con el proyecto");
     addAndMakeVisible (strip);
+    addAndMakeVisible (arpGrid);
+    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Qu\xc3\xa9 nota toca cada semicorchea del comp\xc3\xa1s. Naranja = grave, violeta = nota de arriba, vac\xc3\xado = silencio."));
 
     recordBtn.setClickingTogglesState (true);
     recordBtn.setColour (juce::TextButton::buttonOnColourId, red);
@@ -477,6 +543,7 @@ void ChordAdictoEditor::timerCallback()
     controls.at ("majorV")->control->setEnabled (scale == chord::Menor || scale == chord::Dorica);
 
     for (auto& p : pads) p->repaint();
+    arpGrid.repaint();
     strip.repaint();
     if (recordBtn.getToggleState() != proc.recording.load())
         recordBtn.setToggleState (proc.recording.load(), juce::dontSendNotification);
@@ -608,6 +675,8 @@ void ChordAdictoEditor::resized()
     sectionArp = area.removeFromTop (arpH);
     {
         auto r = sectionArp.reduced (14, 0).withTrimmedTop (24).withTrimmedBottom (8);
+        arpGrid.setBounds (r.removeFromBottom (48));
+        r.removeFromBottom (10);
         const std::pair<const char*, int> cols[] = {
             { "arpPattern", 140 }, { "arpMelody", 100 }, { "arpTop", 88 }, { "arpReg", 80 },
             { "arpCommon", 120 }, { "arpFill", 100 }, { "arpRate", 72 }, { "arpLength", 78 } };

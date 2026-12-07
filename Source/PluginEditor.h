@@ -23,6 +23,18 @@ private:
     void stopPreview();
 };
 
+// Los 16 pasos del arpegio: que nota toca cada semicorchea. Se actualiza al cambiar
+// de modo y marca el paso que esta sonando.
+class ArpStepGrid : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit ArpStepGrid (ChordAdictoProcessor& p) : proc (p) {}
+    void paint (juce::Graphics&) override;
+
+private:
+    ChordAdictoProcessor& proc;
+};
+
 // Franja de la progresion: un casillero por compas. Click = elegir casillero,
 // click derecho = vaciarlo, arrastrar = llevar el MIDI a la pista.
 class ProgressionStrip : public juce::Component
@@ -80,6 +92,7 @@ private:
     std::map<juce::String, std::unique_ptr<Labeled>> controls;
     std::vector<std::unique_ptr<ChordPad>> pads;
     ProgressionStrip strip;
+    ArpStepGrid arpGrid { proc };
 
     juce::ComboBox allColours;   // cambia el color de todos los pads
     juce::Label allColoursLabel, rhythmRowLabel;

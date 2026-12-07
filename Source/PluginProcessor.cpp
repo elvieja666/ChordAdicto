@@ -268,6 +268,7 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
 
             c->pressPpq = t.ppqAt (pos);
             c->prevPpqEnd = t.ppqStart;
+            arpDegree = degree;
 
             // Si tocas apenas despues de un paso, ese paso suena igual
             const double len = chord::arp::stepBeats (s.arp);
@@ -276,6 +277,7 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
             if (c->pressPpq - start < juce::jmin (0.125, len * 0.5))
             {
                 const int n = chord::arp::noteAt (s.key, s.scale, degree, s.arp, (long long) k);
+                arpStepNow = (long long) k;
                 if (n >= 0)
                 {
                     emitNote (pos, true, channel, n, velocity);
@@ -461,6 +463,8 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
                 noteOff (t.sampleOf (juce::jmax (ppqStart, juce::jmin (c.arpOffPpq, start))));
 
             const int n = chord::arp::noteAt (s.key, s.scale, c.degree, s.arp, (long long) k);
+            arpStepNow = (long long) k;
+            arpDegree = c.degree;
             if (n >= 0)
             {
                 emitNote (t.sampleOf (start), true, c.channel, n, c.velocity);
@@ -615,6 +619,12 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     scheduleStabs (s, t);
     scheduleArps (s, t);
 
+    {
+        bool anyArp = false;
+        for (auto& c : chords) anyArp |= c.used && c.rhythm == chord::Arpegio;
+        if (! anyArp) arpStepNow = -1;
+    }
+
     // --- Orden final: por tiempo, y en el mismo instante primero los note off ------
     std::stable_sort (raw.begin(), raw.end(), [] (const RawEvent& a, const RawEvent& b)
     {
@@ -738,6 +748,24 @@ bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
     }
 
     return any && writeMidiFile (seq, file);
+}
+
+std::array<ChordAdictoProcessor::ArpCell, 16> ChordAdictoProcessor::arpBar (int degree, long long firstStep) const
+{
+    const auto s = readSettings();
+    std::array<ArpCell, 16> out {};
+    for (int i = 0; i < 16; ++i)
+    {
+        const long long step = firstStep + i;
+        const auto r = chord::arp::roleAt (s.arp, step);
+        const int n = chord::arp::noteAt (s.key, s.scale, degree, s.arp, step);
+        int kind = 0;
+        if (n < 0)                       kind = 3;
+        else if (r.role == chord::arp::B) kind = 1;
+        else if (r.isTop)                kind = 2;
+        out[(size_t) i] = { n, kind };
+    }
+    return out;
 }
 
 bool ChordAdictoProcessor::exportChordMidi (int degree, const juce::File& file) const

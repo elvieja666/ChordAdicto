@@ -66,6 +66,13 @@ public:
     // Estado para pintar
     std::atomic<uint32_t> activeDegreeMask { 0 };
     std::atomic<int>      playingSlot { -1 };
+
+    // Grilla de pasos del arpegio
+    std::atomic<int>       arpDegree { 0 };        // ultimo acorde tocado en arpegio (por defecto, la tonica)
+    std::atomic<long long> arpStepNow { -1 };      // paso que esta sonando (-1 = nada)
+    struct ArpCell { int note; int kind; };        // kind: 0 otra nota, 1 grave, 2 nota de arriba, 3 silencio
+    std::array<ArpCell, 16> arpBar (int degree, long long firstStep) const;
+    juce::String chordNameAt (int degree) const { return chordNameFor (degree); }
     std::atomic<int>      progressionVersion { 0 };   // cambia cuando se escribe un casillero
 
 private:
