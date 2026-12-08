@@ -32,7 +32,6 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | Acordes (izquierda) | **Cambiar todos: color** | Cambia el color de los 7 pads a la vez. Después podés cambiar cada uno abajo de su pad; si quedan distintos, dice *Mezcla*. |
 | | **Cambiar todos: ritmo** | Lo mismo para el ritmo: Sostenido, Strum o Arpegio en los 7 pads de una vez. |
 | Voicing | | Cada acorde suena con **su color entero**: tríada 3 notas, 7ma 4, 9na 5, power 2 (más el bajo si está prendido). |
-| | **Registro** | Alrededor de qué nota se ubican los acordes. |
 | | **Abierto** | Voicing abierto (drop 2): más aire entre las voces. |
 | | **Bajo** | Agrega la fundamental abajo, siempre en la misma franja (una octava debajo del registro), sin saltos de octava. |
 | Strum | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
