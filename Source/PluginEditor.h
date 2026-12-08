@@ -122,6 +122,7 @@ private:
     void updateArpPresetButton();
     juce::ComboBox allColours, allRhythms, allPlacements;   // cambian el color / el ritmo de todos los pads
     juce::Label allColoursLabel;
+    juce::Label arpChordLabel;   // de que acorde se muestran las notas del arp
     void setAll (const char* prefix, int value);
     void syncAllCombo (juce::ComboBox&, const char* prefix);
 

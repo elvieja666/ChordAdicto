@@ -17,7 +17,7 @@ namespace
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
     constexpr int leftColW = 130;
-    constexpr int sectionH = 124, arpH = 84 + 146, progH = 178;
+    constexpr int sectionH = 64, arpH = 84 + 146, progH = 132;
 
     juce::Colour rhythmColour (int r)
     {
@@ -187,7 +187,6 @@ void ArpStepGrid::paint (juce::Graphics& g)
     const int len = proc.arpLength();
     const long long now = proc.arpStepNow.load();
     const int playing = now >= 0 ? (int) (now % len) : -1;
-    const int degree = juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load());
     const int colour = shownColour();
     const float cw = colW();
 
@@ -198,13 +197,6 @@ void ArpStepGrid::paint (juce::Graphics& g)
         g.setColour (dim);
         g.setFont (juce::FontOptions (11.0f));
         g.drawText (laneNames[l], juce::Rectangle<float> (0.0f, a.getY(), labelW - 6.0f, a.getHeight()), juce::Justification::centredLeft);
-    }
-    {
-        const auto a = laneArea (LaneOctave);
-        g.setColour (text);
-        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        g.drawText (proc.chordNameAt (degree), juce::Rectangle<float> (0.0f, a.getBottom() - 16.0f, labelW - 6.0f, 16.0f),
-                    juce::Justification::centredLeft);
     }
 
     for (int i = 0; i < chord::arp::maxSteps; ++i)
@@ -611,7 +603,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     // Color de todos los pads, a la izquierda
     for (int c = 0; c < chord::numColours; ++c)
         allColours.addItem (juce::String::fromUTF8 (chord::colourName (c)), c + 1);
-    allColours.setTextWhenNothingSelected ("Mezcla");
+    allColours.setTextWhenNothingSelected ("Color: varios");
     allColours.setJustificationType (juce::Justification::centred);
     allColours.setTooltip (juce::CharPointer_UTF8 ("Cambia el color de todos los acordes. Despu\xc3\xa9s pod\xc3\xa9s cambiar cada uno abajo de su pad."));
     allColours.onChange = [this] { if (allColours.getSelectedId() > 0) setAll ("chordCol", allColours.getSelectedId() - 1); };
@@ -620,7 +612,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     // Ritmo de todos los pads
     for (int r = 0; r < chord::numRhythms; ++r)
         allRhythms.addItem (juce::String::fromUTF8 (chord::rhythmName (r)), r + 1);
-    allRhythms.setTextWhenNothingSelected ("Mezcla");
+    allRhythms.setTextWhenNothingSelected ("Ritmo: varios");
     allRhythms.setJustificationType (juce::Justification::centred);
     allRhythms.setTooltip (juce::CharPointer_UTF8 ("Cambia el ritmo de todos los acordes. Despu\xc3\xa9s pod\xc3\xa9s cambiar cada uno abajo de su pad."));
     allRhythms.onChange = [this] { if (allRhythms.getSelectedId() > 0) setAll ("rhy", allRhythms.getSelectedId() - 1); };
@@ -629,7 +621,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     // Registro de todos los pads
     if (auto* pp = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter ("place1")))
         allPlacements.addItemList (pp->choices, 1);
-    allPlacements.setTextWhenNothingSelected ("Mezcla");
+    allPlacements.setTextWhenNothingSelected ("Registro: varios");
     allPlacements.setJustificationType (juce::Justification::centred);
     allPlacements.setTooltip (juce::CharPointer_UTF8 ("D\xc3\xb3nde suena cada acorde: Normal (en orden del i al VII) o Voice leading (la inversi\xc3\xb3n m\xc3\xa1s cercana al i), cada uno tambi\xc3\xa9n una octava arriba o abajo. Lo que grab\xc3\xa1s en la progresi\xc3\xb3n guarda esta info. El arpegio de ese acorde tambi\xc3\xa9n lo sigue."));
     allPlacements.onChange = [this] { if (allPlacements.getSelectedId() > 0) setAll ("place", allPlacements.getSelectedId() - 1); };
@@ -643,8 +635,21 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     toggle ("bass", "Bajo");
     static_cast<juce::ToggleButton*> (controls.at ("bass")->control.get())
         ->setTooltip ("Agrega la fundamental una octava abajo del acorde.");
-    knob ("strum", "Strum");
+    knob ("strum", "Tiempo");
+    if (auto* sl = dynamic_cast<juce::Slider*> (controls.at ("strum")->control.get()))
+    {
+        sl->setSliderStyle (juce::Slider::LinearHorizontal);
+        sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
+        controls.at ("strum")->label->setJustificationType (juce::Justification::centredLeft);
+    }
+    arpChordLabel.setFont (juce::FontOptions (12.0f));
+    arpChordLabel.setColour (juce::Label::textColourId, dim);
+    arpChordLabel.setJustificationType (juce::Justification::centredRight);
+    arpChordLabel.setText ("Notas de " + proc.chordNameAt (juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load())),
+                           juce::dontSendNotification);
+    addAndMakeVisible (arpChordLabel);
     combo ("strumDir", juce::CharPointer_UTF8 ("Direcci\xc3\xb3n"));
+    controls.at ("strumDir")->label->setJustificationType (juce::Justification::centredLeft);
 
     // Arpegio
     combo ("arpSteps",   "Pasos");
@@ -819,6 +824,10 @@ void ChordAdictoEditor::syncAllCombo (juce::ComboBox& box, const char* prefix)
 
 void ChordAdictoEditor::timerCallback()
 {
+    {
+        const auto t = "Notas de " + proc.chordNameAt (juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load()));
+        if (arpChordLabel.getText() != t) arpChordLabel.setText (t, juce::dontSendNotification);
+    }
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
     syncAllCombo (allPlacements, "place");
@@ -936,20 +945,22 @@ void ChordAdictoEditor::resized()
 
     // Secciones
     auto row = area.removeFromTop (sectionH);
-    sectionVoicing = row.removeFromLeft (420);  row.removeFromLeft (gap);
+    sectionVoicing = row.removeFromLeft (leftColW + gap + 2 * (row.getWidth() - leftColW - gap) / 7);  row.removeFromLeft (gap);
     sectionRitmo   = row;
     {
-        auto r = sectionVoicing.reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (8);
-        r.removeFromTop (8);
-        controls.at ("open")->control->setBounds (r.removeFromTop (26));
-        controls.at ("bass")->control->setBounds (r.removeFromTop (26));
+        auto r = sectionVoicing.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (8);
+        controls.at ("open")->control->setBounds (r.removeFromLeft (100));
+        controls.at ("bass")->control->setBounds (r.removeFromLeft (90));
     }
     {
-        auto r = sectionRitmo.reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (8);
-        place ("strum", r.removeFromLeft (72));
-        r.removeFromLeft (10);
-        auto combo = r.removeFromLeft (170);
-        place ("strumDir", combo.withSizeKeepingCentre (combo.getWidth(), 44));
+        auto r = sectionRitmo.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (8);
+        auto& strum = *controls.at ("strum");
+        strum.label->setBounds (r.removeFromLeft (64));
+        strum.control->setBounds (r.removeFromLeft (220));
+        r.removeFromLeft (24);
+        auto& dir = *controls.at ("strumDir");
+        dir.label->setBounds (r.removeFromLeft (70));
+        dir.control->setBounds (r.removeFromLeft (150));
     }
 
     area.removeFromTop (gap);
@@ -970,6 +981,7 @@ void ChordAdictoEditor::resized()
         arpFunctionsBtn.setBounds (arpRow.removeFromLeft (110).withTrimmedTop (18).withTrimmedBottom (2));
         arpRow.removeFromLeft (6);
         arpPresetBtn.setBounds (arpRow.removeFromLeft (200).withTrimmedTop (18).withTrimmedBottom (2));
+        arpChordLabel.setBounds (arpRow.withTrimmedTop (18).withTrimmedBottom (2));
     }
 
     area.removeFromTop (gap);
