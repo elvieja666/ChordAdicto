@@ -66,7 +66,7 @@ enum Colour { Triada = 0, Septima, Add9, Sus2, Sus4, Novena, Power, Add11, numCo
 
 inline const char* colourName (int c)
 {
-    static const char* names[] = { "Tr\xc3\xad" "ada", "7ma", "add9", "sus2", "sus4", "9na", "Power", "add11" };
+    static const char* names[] = { ("Tr\xc3\xad" "ada"), "7ma", "add9", "sus2", "sus4", "9na", "Power", "add11" };
     return names[std::clamp (c, 0, (int) numColours - 1)];
 }
 

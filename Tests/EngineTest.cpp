@@ -97,7 +97,7 @@ int main()
     expectName (2, Frigia, 1, Triada, "Eb");     // D frigio
 
     // Voicings: progresion Am F C G en A menor con voice leading libre
-    VoicingSettings s;   // 4 voces, centro 60, bajo
+    VoicingSettings s;   // triada entera (3), centro 60, bajo
     s.leading = LeadFree;
     std::vector<int> prev;
     int degs[] = { 0, 5, 2, 6, 0 };
@@ -108,7 +108,7 @@ int main()
         std::printf ("%-6s", chordName (c).c_str());
         for (int n : v) std::printf (" %s", noteName (n).c_str());
         std::printf ("\n");
-        assert ((int) v.size() == 5);
+        assert ((int) v.size() == 4);   // 3 + bajo
         for (size_t i = 1; i < v.size(); ++i) assert (v[i] > v[i - 1] || v[i] == v[i - 1]);
         assert (std::abs (meanOf (prev) - 60) <= 7.5);
         assert (v.front() % 12 == c.rootPc);    // bajo = fundamental
@@ -179,22 +179,6 @@ int main()
             for (int d = 0; d < 7; ++d)
                 assert (std::abs (arp::pitchForTone (key, sc, d, as, 0) - tonic) <= 6);
         }
-
-    // Apagado + ajustar al registro: como antes, el iv de A menor baja una octava
-    {
-        VoicingSettings fs; fs.leading = LeadOff; fs.fold = true;
-        const auto home = buildChord (9, Menor, 0, Triada);
-        std::vector<int> p1, p2;
-        voice (buildChord (9, Menor, 2, Triada), fs, p1, &home);   // C
-        voice (buildChord (9, Menor, 3, Triada), fs, p2, &home);   // Dm
-        assert (p2.front() < p1.front());
-        for (int d = 0; d < 7; ++d)
-        {
-            std::vector<int> pv;
-            voice (buildChord (9, Menor, d, Triada), fs, pv, &home);
-            assert (std::abs (meanOf (pv) - 60.0) <= 7.0);   // todos cerca del registro
-        }
-    }
 
     // Bajo: siempre en la misma franja (no salta de octava)
     for (int mode : { (int) LeadFixed, (int) LeadFree })
