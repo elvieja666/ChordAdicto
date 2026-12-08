@@ -216,17 +216,16 @@ int main()
         for (int sc = 0; sc < numScales; ++sc)
             for (int d = 0; d < 7; ++d)
                 for (int col = 0; col < numColours; ++col)
-                    for (int voices = 3; voices <= 5; ++voices)
                         for (int open = 0; open < 2; ++open)
                             for (int bass = 0; bass < 2; ++bass)
                                 for (int centre : { 36, 60, 84 })
                                 {
-                                    VoicingSettings vs { voices, centre, open == 1, bass == 1, (key + d) % 3 };
+                                    VoicingSettings vs { centre, open == 1, bass == 1, (key + d) % 3 };
                                     std::vector<int> pv { 60, 64, 67 };
                                     const auto c = buildChord (key, sc, d, col);
                                     const auto home = buildChord (key, sc, 0, col);
                                     const auto v = voice (c, vs, pv, &home);
-                                    assert ((int) v.size() == voices + (bass ? 1 : 0));
+                                    assert (v.size() == selectTones (c).size() + (bass ? 1 : 0));   // el color entero
                                     for (int n : v) assert (n >= 0 && n <= 127);
                                     (void) chordName (c);
                                 }

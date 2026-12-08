@@ -222,7 +222,6 @@ inline const char* leadingName (int l)
 
 struct VoicingSettings
 {
-    int  voices      = 4;      // 3..5
     int  centre      = 60;     // registro: nota central de los acordes
     bool open        = false;  // abierto (drop 2)
     bool bass        = true;   // fundamental una octava abajo
@@ -231,29 +230,12 @@ struct VoicingSettings
 };
 
 // Notas de las voces (sin bajo) relativas a la fundamental (clase de altura con rol).
-inline std::vector<int> selectTones (const Chord& c, int voices, bool bassOn)
+// Las notas del color, sin repetir (el acorde suena con su color entero: triada 3, 7ma 4, 9na 5...)
+inline std::vector<int> selectTones (const Chord& c)
 {
-    std::vector<int> t;
-    for (int i : c.intervals) t.push_back (i % 12);
-    // quitar duplicados (power chord trae la octava)
     std::vector<int> u;
-    for (int x : t) if (std::find (u.begin(), u.end(), x) == u.end()) u.push_back (x);
-
-    auto removeIf = [&] (auto pred)
-    {
-        for (auto it = u.begin(); it != u.end(); ++it)
-            if (pred (*it)) { u.erase (it); return true; }
-        return false;
-    };
-
-    // Si sobran notas: primero la quinta, despues la fundamental (si hay bajo), despues la extension mas alta
-    if ((int) u.size() > voices && c.colour != Power && c.colour != Sus2 && c.colour != Sus4)
-        removeIf ([] (int x) { return x == 7; });
-    if ((int) u.size() > voices && bassOn)
-        removeIf ([] (int x) { return x == 0; });
-    while ((int) u.size() > voices)
-        u.pop_back();
-
+    for (int i : c.intervals)
+        if (std::find (u.begin(), u.end(), i % 12) == u.end()) u.push_back (i % 12);   // el power chord trae la octava
     return u;
 }
 
@@ -315,8 +297,8 @@ inline double motion (const std::vector<int>& a, const std::vector<int>& b)
 // Todos los voicings posibles (inversiones x octavas) dentro del rango MIDI util.
 inline std::vector<std::vector<int>> candidates (const Chord& c, const VoicingSettings& s, bool rootPositionOnly)
 {
-    const int voices = std::clamp (s.voices, 3, 5);
-    const auto pcs = selectTones (c, voices, s.bass);
+    const auto pcs = selectTones (c);
+    const int voices = (int) pcs.size();
     std::vector<std::vector<int>> out;
 
     const size_t rotations = rootPositionOnly ? 1 : pcs.size();
@@ -366,8 +348,8 @@ inline std::vector<int> closestTo (const std::vector<std::vector<int>>& cands, c
 // Voicing en posicion fundamental con la fundamental en una altura dada (nota MIDI)
 inline std::vector<int> rootPositionAt (const Chord& c, const VoicingSettings& s, int rootPitch)
 {
-    const int voices = std::clamp (s.voices, 3, 5);
-    auto base = closeStack (selectTones (c, voices, s.bass), 0, voices);
+    const auto pcs = selectTones (c);
+    auto base = closeStack (pcs, 0, (int) pcs.size());
     if (s.open) dropTwo (base);
     std::vector<int> v;
     for (int x : base) v.push_back (x + rootPitch);
@@ -445,7 +427,7 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
     }
 
     if (best.empty())   // no deberia pasar, por las dudas
-        best = closeStack (selectTones (c, std::clamp (s.voices, 3, 5), s.bass), 0, std::clamp (s.voices, 3, 5));
+        best = closeStack (selectTones (c), 0, (int) selectTones (c).size());
 
     previous = best;
 

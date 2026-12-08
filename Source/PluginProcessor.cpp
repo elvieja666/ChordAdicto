@@ -83,7 +83,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         choice (degreeId ("place", d), "Registro " + String (d + 1), placementNames, PlaceNormal);
     }
 
-    l.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voces", 3, 5, 4));
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "register", 1 }, "Registro", 40, 80, 60,
         AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return String (chord::noteName (v)); })));
     toggle ("open",      "Abierto", false);
@@ -138,7 +137,6 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
         s.placement[(size_t) d] = juce::jlimit (0, numPlacements - 1, (int) get (degreeId ("place", d)));
     }
     s.homeColour = s.colour[0];
-    s.voicing.voices    = (int) get ("voices");
     s.voicing.centre    = (int) get ("register");
     s.voicing.open      = get ("open") > 0.5f;
     s.voicing.bass      = get ("bass") > 0.5f;

@@ -83,7 +83,7 @@ int main()
     {
         auto out = run (p, &ph, { { 100, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
                                   { 20000, juce::MidiMessage::noteOff (1, 48) } }, 60, clock);
-        check (countOns (out) == 5 && countOffs (out) == 5, "Sostenido: 5 notas on y 5 off");
+        check (countOns (out) == 4 && countOffs (out) == 4, "Sostenido: triada entera (3) + bajo = 4 on y 4 off");
         std::printf ("      notas:");
         for (auto& e : out) if (e.m.isNoteOn()) std::printf (" %s", chord::noteName (e.m.getNoteNumber()).c_str());
         std::printf ("\n");
@@ -197,6 +197,20 @@ int main()
         }
     }
 
+    // 2b) Cada acorde suena con su color entero (+ bajo)
+    {
+        auto count = [&] (int colour)
+        {
+            setParam (p, "chordCol1", colour);
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 80) },
+                                      { clock + 3000, juce::MidiMessage::noteOff (1, 48) } }, 10, clock);
+            return countOns (out);
+        };
+        check (count (chord::Triada) == 4 && count (chord::Septima) == 5 && count (chord::Novena) == 6 && count (chord::Power) == 3,
+               "Color entero: triada 3, 7ma 4, 9na 5, power 2 (+ bajo)");
+        setParam (p, "chordCol1", chord::Triada);
+    }
+
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)
     {
         setParam (p, "rhy1", chord::Strum);
@@ -205,10 +219,10 @@ int main()
                                   { t0 + 48000, juce::MidiMessage::noteOff (1, 48) } }, 120, clock);
         std::vector<juce::int64> times;
         for (auto& e : out) if (e.m.isNoteOn()) times.push_back (e.t - t0);
-        bool ok = times.size() == 5;
+        bool ok = times.size() == 4;
         for (size_t i = 0; ok && i < times.size(); ++i) ok &= std::llabs (times[i] - (juce::int64) (i * 1440)) <= 1;
-        check (ok, "Strum: 5 notas cada 30 ms");
-        check (countOffs (out) == 5, "Strum: todas se apagan");
+        check (ok, "Strum: 4 notas cada 30 ms");
+        check (countOffs (out) == 4, "Strum: todas se apagan");
     }
 
     // 4) Strum soltado antes de terminar: no quedan notas colgadas
@@ -245,7 +259,7 @@ int main()
         ph.playing = false;
         auto tail = run (p, &ph, {}, 2, clock);
         out.insert (out.end(), tail.begin(), tail.end());
-        check (countOns (out) == 20, "Progresion: 4 acordes x 5 notas");
+        check (countOns (out) == 16, "Progresion: 4 acordes x 4 notas");
         check (countOns (out) == countOffs (out), "Progresion: sin notas colgadas al parar");
         setParam (p, "progPlay", 0.0f);
 
@@ -256,7 +270,7 @@ int main()
         check (mf.readFrom (fin) && mf.getNumTracks() == 1, "El .mid se puede leer");
         int ons = 0;
         for (auto* e : *mf.getTrack (0)) ons += e->message.isNoteOn();
-        check (ons == 20, ".mid: 20 notas");
+        check (ons == 16, ".mid: 16 notas");
     }
 
     // 8) Pad de la interfaz
@@ -266,7 +280,7 @@ int main()
         p.uiRelease (3);
         auto out2 = run (p, &ph, {}, 2, clock);
         std::printf ("      pad: %d on, %d off, %d off2\n", countOns (out), countOffs (out), countOffs (out2));
-        check (countOns (out) == 5 && countOffs (out2) == 5, "Pad de la interfaz suena y se apaga");
+        check (countOns (out) == 4 && countOffs (out2) == 4, "Pad de la interfaz suena y se apaga");
     }
 
     // 9) Estado: se guarda y se recupera la progresion
@@ -641,7 +655,7 @@ int main()
 
         setParam (p, "rhy4", chord::Sostenido);   // iv = Dm
         check (p.exportChordMidi (3, dir.getChildFile ("pad_sost.mid")), "Pad: exporta");
-        check (countIn (dir.getChildFile ("pad_sost.mid"), last) == 5 && last <= 4.0, "Pad sostenido: 5 notas en 1 compas");
+        check (countIn (dir.getChildFile ("pad_sost.mid"), last) == 4 && last <= 4.0, "Pad sostenido: 4 notas en 1 compas");
 
         setParam (p, "rhy4", chord::Arpegio);
         p.exportChordMidi (3, dir.getChildFile ("pad_arp.mid"));

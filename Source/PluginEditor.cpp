@@ -639,7 +639,6 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     allColoursLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (allColoursLabel);
 
-    knob ("voices", "Voces");
     knob ("register", "Registro");
     toggle ("open", "Abierto");
     toggle ("bass", "Bajo");
@@ -942,7 +941,6 @@ void ChordAdictoEditor::resized()
     sectionRitmo   = row;
     {
         auto r = sectionVoicing.reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (8);
-        place ("voices", r.removeFromLeft (80));
         place ("register", r.removeFromLeft (80));
         r.removeFromLeft (gap);
         r.removeFromTop (8);
