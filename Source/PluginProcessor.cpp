@@ -948,6 +948,93 @@ void ChordAdictoProcessor::arpApply (int function)
     setArpLength (len);
 }
 
+// ---- Presets del arp ------------------------------------------------------------
+namespace { const juce::String arpPresetExt (".chordarp"); }
+
+juce::File ChordAdictoProcessor::arpPresetFolder()
+{
+   #if JUCE_MAC
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("Application Support/ChordAdicto/Presets Arp");
+   #else
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("ChordAdicto/Presets Arp");
+   #endif
+}
+
+static juce::File arpPresetFile (const juce::String& name)
+{
+    return ChordAdictoProcessor::arpPresetFolder().getChildFile (juce::File::createLegalFileName (name.trim()) + arpPresetExt);
+}
+
+juce::StringArray ChordAdictoProcessor::arpPresetNames()
+{
+    juce::StringArray names;
+    for (auto& f : arpPresetFolder().findChildFiles (juce::File::findFiles, false, "*" + arpPresetExt))
+        names.add (f.getFileNameWithoutExtension());
+    names.sortNatural();
+    return names;
+}
+
+bool ChordAdictoProcessor::arpPresetExists (const juce::String& name)
+{
+    return name.trim().isNotEmpty() && arpPresetFile (name).existsAsFile();
+}
+
+bool ChordAdictoProcessor::saveArpPreset (const juce::String& name)
+{
+    if (juce::File::createLegalFileName (name.trim()).isEmpty()) return false;
+    const auto s = readSettings();
+    juce::XmlElement xml ("ChordAdictoArp");
+    xml.setAttribute ("version", 1);
+    xml.setAttribute ("steps", s.arpSteps);
+    xml.setAttribute ("rate", (int) apvts.getRawParameterValue ("arpRate")->load());
+    xml.setAttribute ("octaves", s.arpOctaves);
+    juce::StringArray grid;
+    for (int i = 0; i < s.arpSteps; ++i) grid.add (juce::String ((juce::int64) arpGrid[(size_t) i].load()));
+    xml.setAttribute ("grid", grid.joinIntoString (","));
+
+    const auto f = arpPresetFile (name);
+    if (! f.getParentDirectory().createDirectory()) return false;
+    if (! xml.writeTo (f)) return false;
+    arpPresetName = f.getFileNameWithoutExtension();
+    return true;
+}
+
+bool ChordAdictoProcessor::loadArpPreset (const juce::String& name)
+{
+    const auto xml = juce::XmlDocument::parse (arpPresetFile (name));
+    if (xml == nullptr || ! xml->hasTagName ("ChordAdictoArp")) return false;
+
+    const auto grid = juce::StringArray::fromTokens (xml->getStringAttribute ("grid"), ",", "");
+    if (grid.isEmpty()) return false;
+    std::vector<chord::arp::Step> steps;
+    for (auto& g : grid) steps.push_back (chord::arp::unpack ((uint32_t) g.getLargeIntValue()));
+    steps.resize ((size_t) juce::jlimit (1, chord::arp::maxSteps, xml->getIntAttribute ("steps", (int) steps.size())),
+                  chord::arp::Step { false, 0, 4, 0 });
+
+    auto setPlain = [this] (const char* id, float v)
+    {
+        if (auto* p = apvts.getParameter (id))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+            p->endChangeGesture();
+        }
+    };
+    setPlain ("arpRate", (float) juce::jlimit (0, (int) chord::arp::rates().size() - 1, xml->getIntAttribute ("rate", 2)));
+    setPlain ("arpOctaves", (float) juce::jlimit (1, 4, xml->getIntAttribute ("octaves", 1)));
+    setArpPattern (steps);
+    arpPresetName = name.trim();
+    return true;
+}
+
+bool ChordAdictoProcessor::deleteArpPreset (const juce::String& name)
+{
+    const auto f = arpPresetFile (name);
+    return f.existsAsFile() && (f.moveToTrash() || f.deleteFile());
+}
+
 bool ChordAdictoProcessor::exportChordMidi (int degree, const juce::File& file) const
 {
     if (degree < 0 || degree >= numDegrees) return false;
@@ -972,6 +1059,7 @@ void ChordAdictoProcessor::getStateInformation (juce::MemoryBlock& dest)
     juce::StringArray grid;
     for (auto& g : arpGrid) grid.add (juce::String ((juce::int64) g.load()));
     state.setProperty ("arpGrid", grid.joinIntoString (","), nullptr);
+    state.setProperty ("arpPreset", arpPresetName, nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
@@ -994,9 +1082,11 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
         if (grid.size() == chord::arp::maxSteps)
             for (int i = 0; i < chord::arp::maxSteps; ++i)
                 arpGrid[(size_t) i] = (uint32_t) grid[i].getLargeIntValue();
+        arpPresetName = state.getProperty ("arpPreset").toString();
         ++arpGridVersion;
 
         state.removeProperty ("progression", nullptr);
+        state.removeProperty ("arpPreset", nullptr);
         state.removeProperty ("progStyle", nullptr);
         state.removeProperty ("cursor", nullptr);
         state.removeProperty ("arpGrid", nullptr);

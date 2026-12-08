@@ -104,7 +104,11 @@ private:
     ProgressionStrip strip;
     ArpStepGrid arpGrid { proc };
 
-    juce::TextButton arpFunctionsBtn { "Funciones" };
+    juce::TextButton arpFunctionsBtn { "Funciones" }, arpPresetBtn { "Presets" };
+    void showArpPresetMenu();
+    void askArpPresetName();
+    void saveArpPresetAs (const juce::String& name);
+    void updateArpPresetButton();
     juce::ComboBox allColours, allRhythms, allPlacements;   // cambian el color / el ritmo de todos los pads
     juce::Label allColoursLabel;
     void setAll (const char* prefix, int value);

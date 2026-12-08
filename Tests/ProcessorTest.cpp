@@ -526,6 +526,30 @@ int main()
         check (! p.exportChordMidi (9, dir.getChildFile ("pad_x.mid")), "Pad invalido: no exporta");
     }
 
+    // 11b) Presets del arp: guardar, cargar, borrar
+    {
+        const juce::String name ("Test preset " + juce::String (juce::Random::getSystemRandom().nextInt (100000)));
+        p.setArpPattern ({ { true, 9, 4, 0 }, { true, 0, 2, 0 }, { false, 0, 4, 0 }, { true, -7, 8, 1 }, { true, 2, 4, 0 } });
+        setParam (p, "arpRate", 1); setParam (p, "arpOctaves", 3);
+        check (p.saveArpPreset (name), "Preset: se guarda");
+        check (ChordAdictoProcessor::arpPresetNames().contains (name), "Preset: aparece en la lista");
+        std::vector<uint32_t> before;
+        for (int i = 0; i < 5; ++i) before.push_back (chord::arp::pack (p.getArpStep (i)));
+
+        p.setArpPattern ({ { true, 0, 4, 0 } });
+        setParam (p, "arpRate", 3); setParam (p, "arpOctaves", 1);
+        check (p.loadArpPreset (name), "Preset: se carga");
+        bool same = p.arpLength() == 5;
+        for (int i = 0; same && i < 5; ++i) same = chord::arp::pack (p.getArpStep (i)) == before[(size_t) i];
+        check (same, "Preset: vuelve la grilla y el largo");
+        check ((int) p.apvts.getRawParameterValue ("arpRate")->load() == 1
+               && (int) p.apvts.getRawParameterValue ("arpOctaves")->load() == 3, "Preset: vuelven velocidad y octavas");
+        check (p.arpPresetName == name, "Preset: queda como preset actual");
+        check (ChordAdictoProcessor::deleteArpPreset (name) && ! ChordAdictoProcessor::arpPresetExists (name), "Preset: se borra");
+        check (! p.loadArpPreset ("no existe"), "Preset inexistente: no carga");
+        setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);
+    }
+
     // 10) Editor se crea sin romperse
     {
         for (int d = 1; d <= 7; ++d) setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), chord::Septima);

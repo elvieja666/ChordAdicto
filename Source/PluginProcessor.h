@@ -89,6 +89,15 @@ public:
     juce::String chordNameAt (int degree) const { return chordNameFor (degree); }
     std::atomic<int>      progressionVersion { 0 };   // cambia cuando se escribe un casillero
 
+    // Presets del arp (archivos en la carpeta del usuario): grilla, pasos, velocidad y octavas
+    static juce::File arpPresetFolder();
+    static juce::StringArray arpPresetNames();
+    static bool arpPresetExists (const juce::String& name);
+    bool saveArpPreset (const juce::String& name);
+    bool loadArpPreset (const juce::String& name);
+    static bool deleteArpPreset (const juce::String& name);   // va a la papelera
+    juce::String arpPresetName;   // ultimo preset guardado o cargado (hilo de la interfaz)
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 

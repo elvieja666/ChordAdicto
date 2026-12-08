@@ -46,7 +46,7 @@ Cualquier pad puede ir en **Arpegio**. El arpegiador es una **grilla de hasta 32
 
 **Modificadores por paso:** +1 octava, +2 octavas, −1 octava, *Acorde* (el acorde entero en bloque), *Solo grave*, *Solo aguda*, *Dividir ×2 / ×3 / ×4* (repite el paso).
 
-La grilla arranca con 16 pasos en la fundamental (también *Funciones → Reiniciar*), para armar el patrón desde ahí. Los patrones guardados (presets) se van a sumar más adelante.
+La grilla arranca con 16 pasos en la fundamental (también *Funciones → Reiniciar*), para armar el patrón desde ahí.
 
 Los pasos prendidos se ven en violeta; los apagados, como un borde vacío.
 
@@ -58,6 +58,7 @@ Los pasos prendidos se ven en violeta; los apagados, como un borde vacío.
 | **Registro** | En qué octava cae la fundamental del i: Grave (octava 1), Medio (2) o Alto (3). Los otros grados suben desde ahí, en orden del i al VII (o se quedan cerca del i con *Ajustar al registro*). |
 | **Latch** | El arp sigue sonando al soltar la tecla, hasta que tocás otro acorde o apagás el Latch. |
 | **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados, Todos cortos, Reiniciar (16 pasos en la fundamental). |
+| **Presets** | *Guardar como…* guarda el patrón (grilla, pasos, velocidad y octavas) con un nombre; después aparece en la lista para cargarlo. *Guardar* pisa el preset actual, *Borrar* lo manda a la papelera. Se guardan en `~/Library/Application Support/ChordAdicto/Presets Arp` (*Abrir la carpeta de presets*), así que sirven en cualquier proyecto. |
 
 El arpegio toca **solo notas del acorde**: si un paso tiene una nota que el acorde no tiene (por ejemplo una 6ta en una tríada, o una nota de un patrón de referencia), suena la nota del acorde más cercana, y la grilla la muestra así. El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na), con **sus4** la 4ta y con **Power** la 5ta. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla. Mientras suena, la grilla marca el paso que está tocando.
 

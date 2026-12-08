@@ -610,6 +610,12 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         addAndMakeVisible (arpFunctionsBtn);
     }
 
+    // Presets del arp
+    arpPresetBtn.onClick = [this] { showArpPresetMenu(); };
+    arpPresetBtn.setTooltip (juce::CharPointer_UTF8 ("Guard\xc3\xa1 el patr\xc3\xb3n del arp (pasos, velocidad y octavas) y volv\xc3\xa9 a cargarlo cuando quieras."));
+    addAndMakeVisible (arpPresetBtn);
+    updateArpPresetButton();
+
     // Progresion
     combo ("progLen", "Largo");
     toggle ("progPlay", "Tocar con el proyecto");
@@ -747,6 +753,8 @@ void ChordAdictoEditor::timerCallback()
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
     syncAllCombo (allPlacements, "place");
+    if (! arpPresetBtn.getButtonText().endsWith (proc.arpPresetName) || (proc.arpPresetName.isEmpty() && arpPresetBtn.getButtonText() != "Presets"))
+        updateArpPresetButton();
 
     // "V mayor" solo tiene efecto en Menor y Dorica
     const int scale = (int) proc.apvts.getRawParameterValue ("scale")->load();
@@ -899,6 +907,8 @@ void ChordAdictoEditor::resized()
             place (id, arpRow.removeFromLeft (w).withTrimmedRight (6));
         controls.at ("arpLatch")->control->setBounds (arpRow.removeFromLeft (80).withTrimmedTop (16));
         arpFunctionsBtn.setBounds (arpRow.removeFromLeft (110).withTrimmedTop (18).withTrimmedBottom (2));
+        arpRow.removeFromLeft (6);
+        arpPresetBtn.setBounds (arpRow.removeFromLeft (200).withTrimmedTop (18).withTrimmedBottom (2));
     }
 
     area.removeFromTop (gap);
@@ -920,4 +930,95 @@ void ChordAdictoEditor::resized()
     prog.removeFromTop (6);
     hint.setBounds (prog.removeFromBottom (20));
     strip.setBounds (prog);
+}
+
+// ---- Presets del arp ------------------------------------------------------------
+void ChordAdictoEditor::updateArpPresetButton()
+{
+    arpPresetBtn.setButtonText (proc.arpPresetName.isEmpty() ? juce::String ("Presets")
+                                                             : "Preset: " + proc.arpPresetName);
+}
+
+void ChordAdictoEditor::showArpPresetMenu()
+{
+    const auto names = ChordAdictoProcessor::arpPresetNames();
+    juce::PopupMenu m, del;
+    enum { idSave = 1, idSaveAs, idFolder, idLoad = 1000, idDelete = 2000 };
+
+    if (names.isEmpty())
+        m.addItem (-1, juce::CharPointer_UTF8 ("Todav\xc3\xad" "a no guardaste presets"), false);
+    for (int i = 0; i < names.size(); ++i)
+    {
+        m.addItem (idLoad + i, names[i], true, names[i] == proc.arpPresetName);
+        del.addItem (idDelete + i, names[i]);
+    }
+    m.addSeparator();
+    const bool canSave = ChordAdictoProcessor::arpPresetExists (proc.arpPresetName);
+    m.addItem (idSave, canSave ? juce::String ("Guardar \"" + proc.arpPresetName + "\"") : juce::String ("Guardar"), canSave);
+    m.addItem (idSaveAs, juce::CharPointer_UTF8 ("Guardar como\xe2\x80\xa6"));
+    if (! names.isEmpty()) m.addSubMenu ("Borrar", del);
+    m.addItem (idFolder, "Abrir la carpeta de presets");
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&arpPresetBtn),
+        [safe = juce::Component::SafePointer<ChordAdictoEditor> (this), names] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            auto& ed = *safe;
+            if (r >= idDelete)
+            {
+                const auto name = names[r - idDelete];
+                ChordAdictoProcessor::deleteArpPreset (name);
+                if (name == ed.proc.arpPresetName) ed.proc.arpPresetName = {};
+            }
+            else if (r >= idLoad)
+            {
+                ed.proc.loadArpPreset (names[r - idLoad]);
+                ed.arpGrid.repaint();
+            }
+            else if (r == idSave)   ed.saveArpPresetAs (ed.proc.arpPresetName);
+            else if (r == idSaveAs) { ed.askArpPresetName(); return; }
+            else if (r == idFolder)
+            {
+                auto dir = ChordAdictoProcessor::arpPresetFolder();
+                dir.createDirectory();
+                dir.startAsProcess();
+            }
+            ed.updateArpPresetButton();
+        });
+}
+
+void ChordAdictoEditor::askArpPresetName()
+{
+    auto* w = new juce::AlertWindow ("Guardar preset de arp", "Nombre del preset:",
+                                     juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", proc.arpPresetName);
+    w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create (
+        [safe = juce::Component::SafePointer<ChordAdictoEditor> (this), w] (int r)
+        {
+            if (safe == nullptr || r != 1) return;
+            const auto name = w->getTextEditorContents ("name").trim();
+            if (name.isEmpty()) return;
+            if (! ChordAdictoProcessor::arpPresetExists (name) || name == safe->proc.arpPresetName)
+            {
+                safe->saveArpPresetAs (name);
+                return;
+            }
+            // ya existe otro con ese nombre: preguntar antes de pisarlo
+            juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Ya existe ese preset",
+                juce::String (juce::CharPointer_UTF8 ("\xc2\xbf" "Reemplazar \"")) + name + "\"?", "Reemplazar", "Cancelar", safe.getComponent(),
+                juce::ModalCallbackFunction::create ([safe, name] (int ok)
+                {
+                    if (safe != nullptr && ok == 1) safe->saveArpPresetAs (name);
+                }));
+        }), true);
+}
+
+void ChordAdictoEditor::saveArpPresetAs (const juce::String& name)
+{
+    if (! proc.saveArpPreset (name))
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "No se pudo guardar",
+                                                juce::String (juce::CharPointer_UTF8 ("Fijate que el nombre sea v\xc3\xa1lido.")), "OK", this);
+    updateArpPresetButton();
 }
