@@ -293,7 +293,7 @@ void ChordAdictoProcessor::updateDegreeMask()
 {
     uint32_t m = 0;
     for (auto& c : chords)
-        if (c.used && c.id != idProgression && c.degree >= 0) m |= 1u << c.degree;
+        if (c.used && c.id != idProgression && c.degree >= 0 && ! c.releasing) m |= 1u << c.degree;
     activeDegreeMask = m;
 }
 
@@ -355,6 +355,15 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
             bool otherClocked = false;
             for (auto& o : chords)
                 if (o.used && &o != c && o.rhythm == chord::Arpegio) otherClocked = true;
+
+            // Un solo arp a la vez: el acorde nuevo reemplaza a los otros arps (tecla todavia apretada,
+            // recien soltada o en latch); el reloj sigue, asi el ritmo no se corta
+            for (auto& o : chords)
+                if (o.used && &o != c && o.rhythm == chord::Arpegio)
+                {
+                    arpNotesOff (o, pos);
+                    o.used = false;
+                }
 
             // Sin transporte: el arp arranca justo cuando tocas
             if (! t.playing && ! otherClocked)
@@ -471,6 +480,14 @@ void ChordAdictoProcessor::releaseChord (int id, int pos, bool force)
             if (latchOn && ! force && id != idProgression && ! c.latched)
             {
                 c.latched = true;
+                continue;
+            }
+            // Al soltar, el arp sigue media negra mas: si en ese rato entra otro acorde, empalma sin hueco
+            if (! force && id != idProgression && curTiming != nullptr && ! c.releasing)
+            {
+                c.releasing = true;
+                c.releasePpq = curTiming->ppqAt (pos) + arpReleaseGrace;
+                c.id = -1 - c.id;   // la tecla ya se solto: un nuevo "apretar" de la misma tecla es otro acorde
                 continue;
             }
             arpNotesOff (c, pos);
@@ -598,6 +615,7 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
             arpNotesOff (c, 0);
             c.lastFiredPpq = -1.0e9;
             c.pressPpq = -1.0e9;
+            if (c.releasing) { c.used = false; updateDegreeMask(); continue; }   // ya estaba soltado: termina aca
         }
 
         // Pasos que empiezan en este bloque
@@ -605,6 +623,7 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
         {
             const double start = k * len;
             if (start <= c.lastFiredPpq + 1e-9 || start < c.pressPpq - 1e-9) continue;
+            if (c.releasing && start >= c.releasePpq - 1e-9) break;   // soltado: no arranca pasos nuevos
             queueArpStep (c, s, (long long) k, start);
             c.lastFiredPpq = start;
         }
@@ -629,6 +648,13 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
         c.numArpNotes = keep;
 
         c.prevPpqEnd = ppqEnd;
+
+        // Soltado y ya sin notas: se libera
+        if (c.releasing && ppqEnd >= c.releasePpq && c.numArpNotes == 0)
+        {
+            c.used = false;
+            updateDegreeMask();
+        }
     }
 }
 
@@ -714,7 +740,12 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (const auto meta : midi)
         in.add ({ meta.samplePosition, 0, 0, meta.getMessage() });
 
-    std::stable_sort (in.begin(), in.end(), [] (const InEvent& a, const InEvent& b) { return a.pos < b.pos; });
+    // En el mismo instante, primero lo que se suelta y despues lo que se aprieta
+    // (si no, una tecla repetida soltaria el acorde que acaba de empezar)
+    auto isRelease = [] (const InEvent& e) { return e.type == 2 || e.type == 4 || (e.type == 0 && e.msg.isNoteOff()); };
+    std::stable_sort (in.begin(), in.end(), [&] (const InEvent& a, const InEvent& b)
+                      { return a.pos != b.pos ? a.pos < b.pos : (isRelease (a) && ! isRelease (b)); });
+    curTiming = &t;
     midi.clear();
     raw.clear();
 
@@ -782,6 +813,7 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         }
     }
 
+    curTiming = nullptr;
     scheduleStrums (t);
     scheduleArps (s, t);
 

@@ -367,11 +367,14 @@ int main()
         auto holdBars = [&] (double bars, int key = 48)
         {
             ph.playing = true; ph.ppq = 0.0;
-            const int blocks = (int) std::lround (bars * 96000.0 / 512.0) - 1;
+            const int blocks = (int) std::floor (bars * 96000.0 / 512.0) - 2;   // se suelta antes del final del compas
             auto out = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, key, (juce::uint8) 90) } }, blocks, clock);
-            auto rest = run (p, &ph, { { clock + 5, juce::MidiMessage::noteOff (1, key) } }, 3, clock);
+            auto rest = run (p, &ph, { { clock + 5, juce::MidiMessage::noteOff (1, key) } }, 1, clock);
             out.insert (out.end(), rest.begin(), rest.end());
+            ph.ppq = 0.0;   // el transporte vuelve al principio: lo que seguia sonando despues de soltar se corta
+            auto tail = run (p, &ph, {}, 3, clock);
             ph.playing = false;
+            out.insert (out.end(), tail.begin(), tail.end());
             return out;
         };
 
@@ -475,8 +478,9 @@ int main()
         {
             const auto t0 = clock + 77;
             auto o2 = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
-                                     { t0 + 6000 * 5 + 2500, juce::MidiMessage::noteOff (1, 48) } }, 80, clock);
-            check (countOns (o2) == 6 && countOffs (o2) == 6 && o2.front().t == t0, "Arp parado: arranca al tocar y no cuelga");
+                                     { t0 + 6000 * 5 + 2500, juce::MidiMessage::noteOff (1, 48) } }, 110, clock);
+            // se suelta a mitad del paso 6: sigue media negra mas (pasos 7 y 8) y se apaga solo
+            check (countOns (o2) == 8 && countOffs (o2) == 8 && o2.front().t == t0, "Arp parado: arranca al tocar, sigue media negra y no cuelga");
         }
 
         // Loop: el transporte vuelve al compas 1 con la tecla apretada
@@ -485,7 +489,7 @@ int main()
             auto o3 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 100, clock);
             ph.ppq = 0.0;
             auto o4 = run (p, &ph, {}, 100, clock);
-            auto o5 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 2, clock);
+            auto o5 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 30, clock);   // incluye la media negra de despues
             ph.playing = false;
             o3.insert (o3.end(), o4.begin(), o4.end()); o3.insert (o3.end(), o5.begin(), o5.end());
             check (countOns (o3) == countOffs (o3) && countOns (o3) >= 16, "Arp con loop: sigue y no cuelga");
@@ -573,6 +577,50 @@ int main()
                    "Sesion vieja: la grilla pasa a renglones");
         }
         setPattern (p, arriba);
+    }
+
+    // 11c) MIDI grabado: tecla repetida, acordes que se pisan, soltar un poco antes
+    {
+        setParam (p, "rhy1", chord::Arpegio); setParam (p, "rhy2", chord::Arpegio);
+        setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1); setParam (p, "arpLatch", 0.0f);
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } });
+        auto play = [&] (std::vector<std::pair<juce::int64, juce::MidiMessage>> in)
+        {
+            ph.playing = true; ph.ppq = 0.0;
+            const auto base = clock;
+            std::vector<Ev> evs;
+            for (auto& e : in) evs.push_back ({ e.first + base, e.second });
+            auto out = run (p, &ph, evs, 420, clock);   // 2 compases + la media negra de despues
+            ph.playing = false;
+            std::vector<double> steps;
+            for (auto& e : out) if (e.m.isNoteOn()) steps.push_back ((double) (e.t - base) / 6000.0);
+            return std::make_pair (out, steps);
+        };
+        auto has = [] (const std::vector<double>& v, double step) { for (double x : v) if (std::abs (x - step) < 0.01) return true; return false; };
+        auto dupes = [] (std::vector<double> v) { std::sort (v.begin(), v.end()); for (size_t i = 1; i < v.size(); ++i) if (v[i] - v[i - 1] < 0.01) return true; return false; };
+        const int bar = 96000;
+        auto on = [] (int n) { return juce::MidiMessage::noteOn (1, n, (juce::uint8) 90); };
+        auto off = [] (int n) { return juce::MidiMessage::noteOff (1, n); };
+
+        {
+            auto [out, st] = play ({ { 0, on (48) }, { bar, on (48) }, { bar, off (48) }, { 2 * bar - 10, off (48) } });
+            check (has (st, 16) && has (st, 31) && countOns (out) == countOffs (out),
+                   "Grabado: tecla repetida (apretar antes que soltar en el mismo instante) suena los dos compases");
+        }
+        {
+            auto [out, st] = play ({ { 0, on (48) }, { bar - 500, on (50) }, { bar + 300, off (48) }, { 2 * bar - 10, off (50) } });
+            check (! dupes (st) && has (st, 16) && countOns (out) == countOffs (out), "Grabado: acordes que se pisan, un solo arp (sin notas dobles)");
+        }
+        {
+            auto [out, st] = play ({ { 0, on (48) }, { bar - 9000, off (48) }, { bar, on (50) }, { 2 * bar - 10, off (50) } });
+            check (has (st, 15) && has (st, 16) && ! dupes (st) && countOns (out) == countOffs (out),
+                   "Grabado: soltado un poco antes, el arp sigue hasta el acorde siguiente (sin hueco)");
+        }
+        {
+            auto [out, st] = play ({ { 0, on (48) }, { 4 * 6000 + 10, off (48) } });
+            check (! has (st, 7) && countOns (out) == countOffs (out), "Grabado: soltado sin otro acorde, se apaga a la media negra");
+        }
+        setParam (p, "rhy2", chord::Sostenido);
     }
 
     // 12) Arrastrar un pad: un compas de ese acorde

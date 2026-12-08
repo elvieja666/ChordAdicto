@@ -152,6 +152,8 @@ private:
         std::array<ArpNote, 96> arpNotes {};
         int numArpNotes = 0;
         bool latched = false;
+        bool releasing = false;          // arp soltado: sigue un ratito por si entra otro acorde
+        double releasePpq = 0.0;         // hasta aca sigue sonando
     };
 
     struct BlockTiming
@@ -167,6 +169,8 @@ private:
                                  (int) std::llround ((ppq - ppqStart) * samplesPerBeat));
         }
     };
+    const BlockTiming* curTiming = nullptr;   // tiempo del bloque que se esta procesando
+    static constexpr double arpReleaseGrace = 0.5;   // negras que el arp sigue despues de soltar la tecla
 
     enum { idUiBase = 100000, idProgression = 200000 };
 
