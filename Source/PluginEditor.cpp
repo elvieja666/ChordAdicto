@@ -527,6 +527,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         addAndMakeVisible (*pads.back());
         combo (degreeId ("chordCol", d), {});
         combo (degreeId ("rhy", d), {});
+        combo (degreeId ("place", d), {});
     }
 
     // Secciones
@@ -548,6 +549,15 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     allRhythms.onChange = [this] { if (allRhythms.getSelectedId() > 0) setAll ("rhy", allRhythms.getSelectedId() - 1); };
     addAndMakeVisible (allRhythms);
 
+    // Registro de todos los pads
+    if (auto* pp = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter ("place1")))
+        allPlacements.addItemList (pp->choices, 1);
+    allPlacements.setTextWhenNothingSelected ("Mezcla");
+    allPlacements.setJustificationType (juce::Justification::centred);
+    allPlacements.setTooltip (juce::CharPointer_UTF8 ("D\xc3\xb3nde suena cada acorde: Normal (en orden del i al VII), una octava arriba o abajo, o Voice leading (la inversi\xc3\xb3n m\xc3\xa1s cercana al i). El arpegio de ese acorde tambi\xc3\xa9n lo sigue."));
+    allPlacements.onChange = [this] { if (allPlacements.getSelectedId() > 0) setAll ("place", allPlacements.getSelectedId() - 1); };
+    addAndMakeVisible (allPlacements);
+
     allColoursLabel.setText ("Cambiar todos", juce::dontSendNotification);
     allColoursLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (allColoursLabel);
@@ -556,10 +566,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     knob ("register", "Registro");
     toggle ("open", "Abierto");
     toggle ("bass", "Bajo");
-    toggle ("fold", "Ajustar al registro");
-    static_cast<juce::ToggleButton*> (controls.at ("fold")->control.get())
-        ->setTooltip (juce::CharPointer_UTF8 ("Prendido: cada acorde (con voice leading Apagado) y cada grado del arpegio se acomodan cerca del i, bajando una octava si se van muy arriba. Apagado: suben en orden del i al VII."));
-    combo ("leading", "Voice leading");
+    static_cast<juce::ToggleButton*> (controls.at ("bass")->control.get())
+        ->setTooltip ("Agrega la fundamental una octava abajo del acorde.");
     knob ("strum", "Strum");
     combo ("strumDir", juce::CharPointer_UTF8 ("Direcci\xc3\xb3n"));
     combo ("pattern", juce::CharPointer_UTF8 ("Patr\xc3\xb3n stab"));
@@ -571,7 +579,6 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     combo ("arpRate",    "Velocidad");
     combo ("arpOctaves", "Octavas");
     combo ("arpReg",     "Registro");
-    combo ("arpCommon",  "Arriba");
     toggle ("arpLatch",  "Latch");
     static_cast<juce::ToggleButton*> (controls.at ("arpLatch")->control.get())
         ->setTooltip (juce::CharPointer_UTF8 ("El arpegio sigue sonando cuando solt\xc3\xa1s la tecla, hasta que toques otro acorde."));
@@ -634,9 +641,10 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     hint.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (hint);
 
-    setSize (W, topH + gap + padH + 2 * padComboH + 8 + gap + sectionH + gap + arpH + gap + progH + margin);
+    setSize (W, topH + gap + padH + 3 * padComboH + 12 + gap + sectionH + gap + arpH + gap + progH + margin);
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
+    syncAllCombo (allPlacements, "place");
     startTimerHz (20);
 }
 
@@ -732,6 +740,7 @@ void ChordAdictoEditor::timerCallback()
 {
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
+    syncAllCombo (allPlacements, "place");
 
     // "V mayor" solo tiene efecto en Menor y Dorica
     const int scale = (int) proc.apvts.getRawParameterValue ("scale")->load();
@@ -814,7 +823,7 @@ void ChordAdictoEditor::resized()
     area.removeFromTop (gap);
 
     // Pads, con la columna de "color de todos" a la izquierda
-    auto padRow = area.removeFromTop (padH + 2 * padComboH + 8);
+    auto padRow = area.removeFromTop (padH + 3 * padComboH + 12);
     sectionAcorde = padRow.removeFromLeft (leftColW);
     padRow.removeFromLeft (gap);
     {
@@ -823,6 +832,7 @@ void ChordAdictoEditor::resized()
         const int rhythmRowY = colourRowY + padComboH + 4;
         allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
         allRhythms.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);
+        allPlacements.setBounds (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);
         allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
     }
     const int padW = (padRow.getWidth() - gap * (ChordAdictoProcessor::numDegrees - 1)) / ChordAdictoProcessor::numDegrees;
@@ -835,6 +845,8 @@ void ChordAdictoEditor::resized()
         controls.at (degreeId ("chordCol", d))->control->setBounds (col.removeFromTop (padComboH));
         col.removeFromTop (4);
         controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));
+        col.removeFromTop (4);
+        controls.at (degreeId ("place", d))->control->setBounds (col.removeFromTop (padComboH));
     }
 
     area.removeFromTop (gap);
@@ -848,12 +860,9 @@ void ChordAdictoEditor::resized()
         place ("voices", r.removeFromLeft (80));
         place ("register", r.removeFromLeft (80));
         r.removeFromLeft (gap);
-        auto toggles = r.removeFromTop (22);
-        controls.at ("open")->control->setBounds (toggles.removeFromLeft (toggles.getWidth() / 2));
-        controls.at ("bass")->control->setBounds (toggles);
-        controls.at ("fold")->control->setBounds (r.removeFromTop (22));
-        r.removeFromTop (4);
-        place ("leading", r.removeFromTop (42));
+        r.removeFromTop (8);
+        controls.at ("open")->control->setBounds (r.removeFromTop (26));
+        controls.at ("bass")->control->setBounds (r.removeFromTop (26));
     }
     {
         auto r = sectionRitmo.reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (8);
@@ -879,7 +888,7 @@ void ChordAdictoEditor::resized()
         arpGrid.setBounds (r);
 
         const std::pair<const char*, int> cols[] = {
-            { "arpSteps", 70 }, { "arpRate", 86 }, { "arpOctaves", 76 }, { "arpReg", 86 }, { "arpCommon", 130 } };
+            { "arpSteps", 70 }, { "arpRate", 86 }, { "arpOctaves", 76 }, { "arpReg", 86 } };
         for (auto& [id, w] : cols)
             place (id, arpRow.removeFromLeft (w).withTrimmedRight (6));
         controls.at ("arpLatch")->control->setBounds (arpRow.removeFromLeft (80).withTrimmedTop (16));

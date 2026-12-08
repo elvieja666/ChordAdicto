@@ -90,7 +90,7 @@ private:
         int key = 9, scale = chord::Menor, triggerBase = 48;
         bool majorV = false;
         bool thru = true;
-        std::array<int, numDegrees> colour {}, rhythm {};
+        std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal, Normal ↑, Normal ↓, Voice leading
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
         bool strumDown = false;
@@ -105,6 +105,7 @@ private:
     };
     Settings readSettings() const;
     void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev) const;
+    std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;   // voicing segun el renglon Registro del pad
 
     // Raw output events: se ordenan y pasan por un contador por nota antes de salir
     struct RawEvent

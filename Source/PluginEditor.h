@@ -105,7 +105,7 @@ private:
     ArpStepGrid arpGrid { proc };
 
     juce::TextButton arpFunctionsBtn { "Funciones" };
-    juce::ComboBox allColours, allRhythms;   // cambian el color / el ritmo de todos los pads
+    juce::ComboBox allColours, allRhythms, allPlacements;   // cambian el color / el ritmo de todos los pads
     juce::Label allColoursLabel;
     void setAll (const char* prefix, int value);
     void syncAllCombo (juce::ComboBox&, const char* prefix);

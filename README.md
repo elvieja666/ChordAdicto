@@ -23,6 +23,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **V mayor** | En Menor o Dórica, el v pasa a ser mayor (Em → E, Em7 → E7) y el resto de los acordes no cambia. Sirve para Am – C – G – E, donde hace falta el G del VII y el E mayor a la vez. El arpegio sobre el V también usa la sensible (G#). |
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
 | Pads | **Color** (combo de arriba) | Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, para ese acorde. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
+| | **Registro** (tercer renglón) | *Normal*: posición fundamental, en orden del i al VII. *Normal ↑ / ↓*: lo mismo, una octava arriba o abajo. *Voice leading*: la inversión más cercana al i (siempre la misma). El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
 | | **Ritmo** (combo de abajo) | *Sostenido*, *Strum*, *Stab* o *Arpegio*, para cada acorde por separado. |
 | Acordes (izquierda) | **Cambiar todos: color** | Cambia el color de los 7 pads a la vez. Después podés cambiar cada uno abajo de su pad; si quedan distintos, dice *Mezcla*. |
 | | **Cambiar todos: ritmo** | Lo mismo para el ritmo: Sostenido, Strum, Stab o Arpegio en los 7 pads de una vez. |
@@ -30,8 +31,6 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Registro** | Alrededor de qué nota se ubican los acordes. |
 | | **Abierto** | Voicing abierto (drop 2): más aire entre las voces. |
 | | **Bajo** | Agrega la fundamental abajo, siempre en la misma franja (una octava debajo del registro), sin saltos de octava. |
-| | **Ajustar al registro** | Con voice leading *Apagado* y en el arpegio: el acorde (o la fundamental del arp) que se va muy arriba baja una octava para quedar cerca del i. Apagado: suben en orden del i al VII. |
-| | **Voice leading** | *Fijo* (por defecto): cada acorde tiene siempre el mismo voicing, elegido lo más cerca posible del acorde de tónica. Si vas a otro acorde y volvés, suena igual. *Libre*: cada acorde busca la inversión más cercana al anterior, así que el mismo acorde puede sonar distinto según de dónde venga. *Apagado*: posición fundamental, ordenados como en el teclado: el i centrado en el registro y cada grado más arriba que el anterior hasta el VII (sin saltos de octava en el medio), con el bajo una octava abajo de la fundamental. |
 | Ritmo | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
 | | **Patrón stab** | Negras, Corcheas, Semicorcheas, Contratiempo house, Dembow 3-3-2, Perreo, Piano house (2 compases), Síncopa. |
 | | **Gate / Swing** | Largo de cada golpe y swing de las semicorcheas. |
@@ -57,7 +56,6 @@ Los pasos prendidos se ven en violeta; los apagados, como un borde vacío.
 | **Velocidad** | 1/32, 1/16T, 1/16, 1/8T, 1/8 o 1/4. |
 | **Octavas** | 1 a 4: en cada vuelta el patrón sube una octava y después vuelve. |
 | **Registro** | En qué octava cae la fundamental del i: Grave (octava 1), Medio (2) o Alto (3). Los otros grados suben desde ahí, en orden del i al VII (o se quedan cerca del i con *Ajustar al registro*). |
-| **Arriba** | *Notas comunes*: al cambiar de acorde, las notas de arriba buscan las más cercanas a las del acorde de tónica. *Sigue acorde*: todo se traslada con la fundamental. |
 | **Latch** | El arp sigue sonando al soltar la tecla, hasta que tocás otro acorde o apagás el Latch. |
 | **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados, Todos cortos, Reiniciar (16 pasos en la fundamental). |
 

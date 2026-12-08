@@ -3,6 +3,12 @@
 
 namespace
 {
+    // Renglon "Registro" de cada pad
+    enum Placement { PlaceNormal = 0, PlaceUp, PlaceDown, PlaceVoiceLeading };
+    const juce::StringArray placementNames { "Normal", juce::String::fromUTF8 ("Normal \xe2\x86\x91"),
+                                             juce::String::fromUTF8 ("Normal \xe2\x86\x93"), "Voice leading" };
+    int placementShift (int p) { return p == PlaceUp ? 12 : p == PlaceDown ? -12 : 0; }
+
     const juce::StringArray keyNames { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     const juce::StringArray triggerOctaves { "C1", "C2", "C3", "C4" };   // como en Logic: C3 = 60
 
@@ -47,6 +53,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     {
         choice (degreeId ("chordCol", d), "Color " + String (d + 1), colours, chord::Triada);
         choice (degreeId ("rhy", d), "Ritmo " + String (d + 1), rhythms, chord::Sostenido);
+        choice (degreeId ("place", d), "Registro " + String (d + 1), placementNames, PlaceNormal);
     }
 
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voces", 3, 5, 4));
@@ -54,8 +61,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return String (chord::noteName (v)); })));
     toggle ("open",      "Abierto", false);
     toggle ("bass",      "Bajo", true);
-    toggle ("fold",      "Ajustar al registro", false);
-    choice ("leading",   "Voice leading", namesOf (chord::numLeadings, chord::leadingName), chord::LeadFixed);
 
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "strum", 1 }, "Strum",
         NormalisableRange<float> (5.0f, 150.0f, 1.0f), 30.0f, AudioParameterFloatAttributes().withLabel ("ms")
@@ -79,7 +84,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "arpSteps", 1 }, "Arp pasos", 1, chord::arp::maxSteps, 32));
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "arpOctaves", 1 }, "Arp octavas", 1, 4, 1));
     choice ("arpReg",     "Arp registro", namesOf (3, chord::arp::registerName), 1);
-    choice ("arpCommon",  "Arp arriba", { "Notas comunes", "Sigue acorde" }, 0);
     toggle ("arpLatch",   "Arp latch", false);
 
     choice ("progLen", "Largo", { "4 compases", "8 compases" }, 0);
@@ -113,13 +117,14 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     {
         s.colour[(size_t) d] = (int) get (degreeId ("chordCol", d));
         s.rhythm[(size_t) d] = (int) get (degreeId ("rhy", d));
+        s.placement[(size_t) d] = (int) get (degreeId ("place", d));
     }
     s.voicing.voices    = (int) get ("voices");
     s.voicing.centre    = (int) get ("register");
     s.voicing.open      = get ("open") > 0.5f;
     s.voicing.bass      = get ("bass") > 0.5f;
-    s.voicing.leading   = (int) get ("leading");
-    s.voicing.fold      = get ("fold") > 0.5f;
+    s.voicing.leading   = chord::LeadOff;   // se define por acorde (renglon Registro)
+    s.voicing.fold      = false;
     s.strumMs   = get ("strum");
     s.strumDown = get ("strumDir") > 0.5f;
     s.pattern   = juce::jlimit (0, (int) chord::patterns().size() - 1, (int) get ("pattern"));
@@ -129,9 +134,9 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.progPlay  = get ("progPlay") > 0.5f;
 
     s.arp.reg         = (int) get ("arpReg");
-    s.arp.commonTones = get ("arpCommon") < 0.5f;
+    s.arp.commonTones = false;   // se define por acorde (renglon Registro)
     s.arp.majorV      = s.majorV;
-    s.arp.fold        = s.voicing.fold;
+    s.arp.fold        = false;
     s.arpStepBeats    = chord::arp::rates()[(size_t) juce::jlimit (0, (int) chord::arp::rates().size() - 1, (int) get ("arpRate"))].second;
     s.arpSteps        = juce::jlimit (1, chord::arp::maxSteps, (int) get ("arpSteps"));
     s.arpOctaves      = juce::jlimit (1, 4, (int) get ("arpOctaves"));
@@ -226,9 +231,7 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     for (auto& slot : chords) if (! slot.used) { c = &slot; break; }
     if (c == nullptr) return;
 
-    const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
-    const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
-    const auto notes = chord::voice (ch, s.voicing, previousVoicing, &home);
+    const auto notes = voiceFor (s, degree, previousVoicing);
 
     *c = ActiveChord {};
     c->used = true;
@@ -439,6 +442,25 @@ void ChordAdictoProcessor::scheduleStabs (const Settings& s, const BlockTiming& 
     }
 }
 
+// Voicing del acorde segun su renglon Registro:
+//  Normal: posicion fundamental en orden del i al VII; Normal ↑ / ↓: una octava arriba / abajo;
+//  Voice leading: la inversion mas cercana al i (siempre la misma).
+std::vector<int> ChordAdictoProcessor::voiceFor (const Settings& s, int degree, std::vector<int>& prev) const
+{
+    const int place = s.placement[(size_t) juce::jlimit (0, numDegrees - 1, degree)];
+    auto vs = s.voicing;
+    vs.leading = place == PlaceVoiceLeading ? chord::LeadFixed : chord::LeadOff;
+    vs.fold = false;
+
+    const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
+    const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
+    auto notes = chord::voice (ch, vs, prev, &home);
+
+    const int shift = placementShift (place);
+    for (auto& n : notes) n = juce::jlimit (0, 127, n + shift);
+    return notes;
+}
+
 // Notas de un paso del arp (en negras desde el inicio del paso)
 int ChordAdictoProcessor::arpHits (const Settings& s, int degree, const std::vector<int>& chordNotes,
                                    long long k, chord::arp::Hit* out, int maxOut) const
@@ -451,7 +473,13 @@ int ChordAdictoProcessor::arpHits (const Settings& s, int degree, const std::vec
     const int colour = s.colour[(size_t) degree];
     const int octaveShift = 12 * (int) ((k / len) % s.arpOctaves);   // Octavas: cada vuelta, una octava mas arriba
     const int tone = chord::arp::snapToChord (st.tone, colour);   // solo notas del acorde
-    const int base = chord::arp::pitchForTone (s.key, s.scale, degree, s.arp, tone, colour);
+
+    // El arp sigue el renglon Registro del acorde
+    const int place = s.placement[(size_t) degree];
+    auto as = s.arp;
+    as.fold = place == PlaceVoiceLeading;          // grave cerca del i
+    as.commonTones = place == PlaceVoiceLeading;   // notas de arriba cerca de las del i
+    const int base = chord::arp::pitchForTone (s.key, s.scale, degree, as, tone, colour) + placementShift (place);
     const int n = chord::arp::hitsFor (st, base, chordNotes, s.arpStepBeats, out, maxOut);
     for (int i = 0; i < n; ++i) out[i].note = juce::jlimit (0, 127, out[i].note + octaveShift);
     return n;
@@ -741,9 +769,7 @@ void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const
     constexpr double barBeats = 4.0;
     const auto& pat = chord::patterns()[(size_t) s.pattern];
 
-    const auto ch = chord::buildChord (s.key, s.scale, deg, s.colour[(size_t) deg], s.majorV);
-    const auto home = chord::buildChord (s.key, s.scale, 0, s.colour[0]);
-    const auto notes = chord::voice (ch, s.voicing, prev, &home);
+    const auto notes = voiceFor (s, deg, prev);
     const double barStart = bar * barBeats, barEnd = barStart + barBeats;
     const int rhythm = s.rhythm[(size_t) deg];
 

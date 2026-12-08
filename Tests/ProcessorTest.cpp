@@ -105,6 +105,28 @@ int main()
         check (same, "Fijo: volver al primer acorde suena igual");
     }
 
+    // 1c) Renglon Registro: Normal ↑ / ↓ mueven el acorde una octava
+    {
+        auto play = [&] (int key)
+        {
+            std::vector<int> n;
+            for (auto& e : run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, key, (juce::uint8) 100) },
+                                          { clock + 2000, juce::MidiMessage::noteOff (1, key) } }, 6, clock))
+                if (e.m.isNoteOn()) n.push_back (e.m.getNoteNumber());
+            std::sort (n.begin(), n.end());
+            return n;
+        };
+        const auto normal = play (53);   // iv
+        setParam (p, "place4", 1);
+        const auto up = play (53);
+        setParam (p, "place4", 2);
+        const auto down = play (53);
+        setParam (p, "place4", 0);
+        bool ok = normal.size() == up.size() && normal.size() == down.size();
+        for (size_t i = 0; ok && i < normal.size(); ++i) ok &= up[i] == normal[i] + 12 && down[i] == normal[i] - 12;
+        check (ok, "Registro por acorde: Normal arriba / abajo");
+    }
+
     // 2) Otra nota fuera de la octava pasa tal cual; negra de la octava no suena
     {
         auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 72, (juce::uint8) 80) },
@@ -280,7 +302,7 @@ int main()
             const auto base = clock;
             auto out = holdBars (2.0);
             auto ons = notesOn (out);
-            arp::Settings play; play.reg = 2;
+            arp::Settings play; play.reg = 2; play.commonTones = false;   // renglon Registro: Normal
             std::vector<int> want;
             for (int i = 0; i < 32; ++i)
             {
