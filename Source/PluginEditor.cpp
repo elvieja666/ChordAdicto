@@ -214,9 +214,11 @@ void ArpStepGrid::paint (juce::Graphics& g)
             g.setColour (st.on ? on : panel2.withMultipliedAlpha (alpha));
             g.fillRoundedRectangle (c, 3.0f);
             if (i == playing) { g.setColour (text); g.drawRoundedRectangle (c.reduced (0.5f), 3.0f, 1.5f); }
-            g.setColour (st.on ? juce::Colour (0xff16161c).withMultipliedAlpha (alpha) : dim.withMultipliedAlpha (alpha));
-            g.setFont (juce::FontOptions (10.0f, (i % 4 == 0) ? juce::Font::bold : juce::Font::plain));
-            g.drawText (juce::String (i + 1), c, juce::Justification::centred);
+            if (i % 4 == 0)   // marca de cada negra (sin numeros)
+            {
+                g.setColour ((st.on ? juce::Colour (0xff16161c) : dim).withMultipliedAlpha (alpha * 0.6f));
+                g.fillEllipse (c.getCentreX() - 2.0f, c.getCentreY() - 2.0f, 4.0f, 4.0f);
+            }
         }
         // Nota
         {
@@ -229,7 +231,8 @@ void ArpStepGrid::paint (juce::Graphics& g)
                 g.fillRoundedRectangle (c, 3.0f);
                 g.setColour ((sounds ? text : dim).withMultipliedAlpha (alpha));
                 g.setFont (juce::FontOptions (cw < 26.0f ? 9.0f : 10.0f));
-                g.drawFittedText (juce::String::fromUTF8 (chord::arp::toneName (st.note, colour).c_str()),
+                g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                g.drawFittedText (juce::String (chord::arp::toneNumber (st.note, colour)),
                                   c.toNearestInt(), juce::Justification::centred, 1, 0.7f);
             }
         }
@@ -304,7 +307,8 @@ void ArpStepGrid::showNoteMenu (int step)
     juce::PopupMenu m;
     m.addSectionHeader ("Notas de " + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())));
     for (int d : chord::arp::colourNotes (colour))
-        m.addItem (1 + d, juce::String::fromUTF8 (chord::arp::toneName (d, colour).c_str()), true, cur.on && cur.note == d);
+        m.addItem (1 + d, juce::String (chord::arp::toneNumber (d, colour)) + "  (" + juce::String::fromUTF8 (chord::arp::toneName (d, colour).c_str()) + ")",
+                   true, cur.on && cur.note == d);
     m.addSeparator();
     m.addItem (100, "Apagar el paso", cur.on);
     m.addItem (101, juce::CharPointer_UTF8 ("Terminar el patr\xc3\xb3n ac\xc3\xa1"), true, step + 1 == proc.arpLength());

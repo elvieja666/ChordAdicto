@@ -822,6 +822,21 @@ namespace arp
         return name;
     }
 
+    // La nota como numero de intervalo: 1 (fundamental), 3, 5, 7, 9 (2 en sus2), 11 (4 en sus4)
+    inline std::string toneNumber (int degree, int colour = Triada)
+    {
+        switch (degree)
+        {
+            case 0: return "1";
+            case 1: return colour == Sus2 ? "2" : "9";
+            case 2: return "3";
+            case 3: return colour == Sus4 ? "4" : "11";
+            case 4: return "5";
+            case 5: return "6";
+            default: return "7";
+        }
+    }
+
     // [paso][fila] = largo en cuartos de paso (4 = un paso entero), 0 = sin nota
     using Roll = std::array<std::array<uint8_t, maxRows>, maxSteps>;
     constexpr int maxLen4 = 4 * maxSteps;
