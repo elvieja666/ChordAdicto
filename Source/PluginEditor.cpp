@@ -845,8 +845,8 @@ void ChordAdictoEditor::resized()
         const int colourRowY = c.getY() + padH + 4;
         const int rhythmRowY = colourRowY + padComboH + 4;
         allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
-        allRhythms.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);
-        allPlacements.setBounds (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);
+        allPlacements.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);   // segundo: registro
+        allRhythms.setBounds (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);   // tercero: ritmo
         allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
     }
     const int padW = (padRow.getWidth() - gap * (ChordAdictoProcessor::numDegrees - 1)) / ChordAdictoProcessor::numDegrees;
@@ -858,9 +858,9 @@ void ChordAdictoEditor::resized()
         col.removeFromTop (4);
         controls.at (degreeId ("chordCol", d))->control->setBounds (col.removeFromTop (padComboH));
         col.removeFromTop (4);
-        controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));
-        col.removeFromTop (4);
         controls.at (degreeId ("place", d))->control->setBounds (col.removeFromTop (padComboH));
+        col.removeFromTop (4);
+        controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));
     }
 
     area.removeFromTop (gap);
