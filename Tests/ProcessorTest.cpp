@@ -547,6 +547,22 @@ int main()
         check ((int) p.apvts.getRawParameterValue ("arpRate")->load() == 1
                && (int) p.apvts.getRawParameterValue ("arpOctaves")->load() == 3, "Preset: vuelven velocidad y octavas");
         check (p.arpPresetName == name, "Preset: queda como preset actual");
+
+        // El color: se guarda el del acorde que muestra el piano roll y al cargar se aplica a los 7 pads
+        {
+            setParam (p, "chordCol1", chord::Septima);
+            p.arpDegree = 0;
+            const juce::String cname (name + " color");
+            p.saveArpPreset (cname);
+            check (ChordAdictoProcessor::arpPresetColour (cname) == chord::Septima, "Preset: guarda el color");
+            for (int d = 1; d <= 7; ++d) setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), chord::Triada);
+            p.loadArpPreset (cname);
+            bool all = true;
+            for (int d = 0; d < 7; ++d) all &= p.colourOf (d) == chord::Septima;
+            check (all, "Preset: al cargarlo, los 7 pads pasan a su color");
+            ChordAdictoProcessor::deleteArpPreset (cname);
+            for (int d = 1; d <= 7; ++d) setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), chord::Triada);
+        }
         check (ChordAdictoProcessor::deleteArpPreset (name) && ! ChordAdictoProcessor::arpPresetExists (name), "Preset: se borra");
         check (! p.loadArpPreset ("no existe"), "Preset inexistente: no carga");
 
@@ -558,8 +574,11 @@ int main()
             const uint32_t st = 1u | ((uint32_t) (2 + 32) << 1) | (4u << 8) | 0x80000000u;   // 3ra
             f.replaceWithText ("<ChordAdictoArp version=\"1\" steps=\"2\" rate=\"2\" octaves=\"1\" grid=\""
                                + juce::String ((juce::int64) st) + "," + juce::String ((juce::int64) st) + "\"/>");
+            setParam (p, "chordCol3", chord::Add9);
             check (p.loadArpPreset (oldName) && p.arpLength() == 2 && p.getArpCell (1, arp::toneRow (2)) == 4,
                    "Preset viejo: se convierte al piano roll");
+            check (p.colourOf (2) == chord::Add9, "Preset viejo (sin color): no toca los colores");
+            setParam (p, "chordCol3", chord::Triada);
             ChordAdictoProcessor::deleteArpPreset (oldName);
         }
         setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);

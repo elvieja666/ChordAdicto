@@ -690,7 +690,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
 
     // Presets del arp
     arpPresetBtn.onClick = [this] { showArpPresetMenu(); };
-    arpPresetBtn.setTooltip (juce::CharPointer_UTF8 ("Guard\xc3\xa1 el patr\xc3\xb3n del arp (pasos, velocidad y octavas) y volv\xc3\xa9 a cargarlo cuando quieras."));
+    arpPresetBtn.setTooltip (juce::CharPointer_UTF8 ("Guard\xc3\xa1 el patr\xc3\xb3n del arp (piano roll, pasos, velocidad, octavas y el color del acorde) y volv\xc3\xa9 a cargarlo cuando quieras. Al cargarlo, los 7 pads pasan a ese color."));
     addAndMakeVisible (arpPresetBtn);
     updateArpPresetButton();
 
@@ -1025,7 +1025,9 @@ void ChordAdictoEditor::showArpPresetMenu()
         m.addItem (-1, juce::CharPointer_UTF8 ("Todav\xc3\xad" "a no guardaste presets"), false);
     for (int i = 0; i < names.size(); ++i)
     {
-        m.addItem (idLoad + i, names[i], true, names[i] == proc.arpPresetName);
+        const int c = ChordAdictoProcessor::arpPresetColour (names[i]);
+        m.addItem (idLoad + i, c < 0 ? names[i] : names[i] + "  (" + juce::String::fromUTF8 (chord::colourName (c)) + ")",
+                   true, names[i] == proc.arpPresetName);
         del.addItem (idDelete + i, names[i]);
     }
     m.addSeparator();

@@ -894,6 +894,13 @@ bool ChordAdictoProcessor::arpPresetExists (const juce::String& name)
     return name.trim().isNotEmpty() && arpPresetFile (name).existsAsFile();
 }
 
+int ChordAdictoProcessor::arpPresetColour (const juce::String& name)
+{
+    const auto xml = juce::XmlDocument::parse (arpPresetFile (name));
+    if (xml == nullptr || ! xml->hasAttribute ("colour")) return -1;
+    return juce::jlimit (0, chord::numColours - 1, xml->getIntAttribute ("colour"));
+}
+
 bool ChordAdictoProcessor::saveArpPreset (const juce::String& name)
 {
     if (juce::File::createLegalFileName (name.trim()).isEmpty()) return false;
@@ -903,6 +910,8 @@ bool ChordAdictoProcessor::saveArpPreset (const juce::String& name)
     xml.setAttribute ("steps", s.arpSteps);
     xml.setAttribute ("rate", (int) apvts.getRawParameterValue ("arpRate")->load());
     xml.setAttribute ("octaves", s.arpOctaves);
+    // el color con el que se armo (el del acorde que muestra el piano roll): al cargarlo se aplica a los 7 pads
+    xml.setAttribute ("colour", s.colour[(size_t) juce::jlimit (0, numDegrees - 1, arpDegree.load())]);
     auto roll = getArpRoll();
     for (int i = s.arpSteps; i < chord::arp::maxSteps; ++i) roll[(size_t) i].fill (0);   // solo los pasos del patron
     xml.setAttribute ("roll", juce::String (chord::arp::rollToString (roll)));
@@ -949,6 +958,12 @@ bool ChordAdictoProcessor::loadArpPreset (const juce::String& name)
     setPlain ("arpRate", (float) juce::jlimit (0, (int) chord::arp::rates().size() - 1, xml->getIntAttribute ("rate", 2)));
     setPlain ("arpOctaves", (float) juce::jlimit (1, 4, xml->getIntAttribute ("octaves", 1)));
     setArpRoll (roll, length);
+    if (xml->hasAttribute ("colour"))
+    {
+        const int colour = juce::jlimit (0, chord::numColours - 1, xml->getIntAttribute ("colour"));
+        for (int d = 0; d < numDegrees; ++d)
+            setPlain (degreeId ("chordCol", d).toRawUTF8(), (float) colour);
+    }
     arpPresetName = name.trim();
     return true;
 }

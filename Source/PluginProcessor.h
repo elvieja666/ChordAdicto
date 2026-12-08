@@ -95,6 +95,7 @@ public:
     static juce::File arpPresetFolder();
     static juce::StringArray arpPresetNames();
     static bool arpPresetExists (const juce::String& name);
+    static int  arpPresetColour (const juce::String& name);   // color guardado en el preset, -1 si no tiene
     bool saveArpPreset (const juce::String& name);
     bool loadArpPreset (const juce::String& name);
     static bool deleteArpPreset (const juce::String& name);   // va a la papelera
