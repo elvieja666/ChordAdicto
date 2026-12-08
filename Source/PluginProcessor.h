@@ -108,7 +108,7 @@ private:
     {
         int key = 9, scale = chord::Menor, triggerBase = 48;
         bool majorV = false;
-        bool thru = true;
+        int blackKeys = 0;   // Pentatonica, Bajo del acorde, Acordes prestados, Pasan tal cual, Apagadas
         std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal, Normal ↑, Normal ↓, Voice leading, VL ↑, VL ↓
         int homeColour = 0;   // color del i (referencia del voice leading)
         chord::VoicingSettings voicing;
@@ -172,6 +172,8 @@ private:
 
     void pressChord (int id, int channel, int degree, int velocity, int pos, const Settings&, BlockTiming&, bool fromUser,
                      int transpose = 0);
+    void pressNotes (int id, int channel, const std::vector<int>& notes, int velocity, int pos);
+    std::vector<int> blackKeyNotes (const Settings&, int note) const;
     void releaseChord (int id, int pos, bool force = false);
     void releaseAll (int pos);
     void scheduleStrums (const BlockTiming&);

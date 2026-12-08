@@ -156,10 +156,45 @@ int main()
         check (chordAt (72) == shifted (base, 24), "Teclado: C4 toca el I dos octavas arriba");
         check (chordAt (36) == shifted (base, -12), "Teclado: C1 toca el I una octava abajo");
         check (chordAt (79) == shifted (chordAt (55), 24), "Teclado: G4 = el V de la octava de acordes, dos octavas arriba");
-        check (chordAt (61) == std::vector<int> { 61 }, "Teclado: la negra pasa tal cual");
-        setParam (p, "thru", 0.0f);
-        check (chordAt (61).empty(), "Teclado: con 'Teclas negras pasan' apagado, la negra no suena");
-        setParam (p, "thru", 1.0f);
+        // Teclas negras (A menor, octava de acordes C2)
+        check (chordAt (61) == std::vector<int> { 69 }, "Pentatonica: C#3 = A3");
+        check (chordAt (63) == std::vector<int> { 72 } && chordAt (66) == std::vector<int> { 74 }
+               && chordAt (68) == std::vector<int> { 76 } && chordAt (70) == std::vector<int> { 79 }, "Pentatonica menor: A C D E G");
+        setParam (p, "scale", chord::Mayor);
+        check (chordAt (63) == std::vector<int> { 71 }, "Pentatonica mayor (A mayor): D# = B");
+        setParam (p, "scale", chord::Menor);
+
+        setParam (p, "blackKeys", 1);   // Bajo del acorde: el ultimo tocado
+        chordAt (52);                   // E2 = iii (C mayor en A menor)
+        check (chordAt (37) == std::vector<int> { 36 } && chordAt (39) == std::vector<int> { 40 }
+               && chordAt (42) == std::vector<int> { 43 } && chordAt (44) == std::vector<int> { 47 }
+               && chordAt (46) == std::vector<int> { 48 }, "Bajo: C E G B C del III");
+
+        setParam (p, "blackKeys", 2);   // Acordes prestados
+        {
+            auto pcs = [] (std::vector<int> v) { std::vector<int> o; for (int n : v) o.push_back (n % 12); std::sort (o.begin(), o.end());
+                                                 o.erase (std::unique (o.begin(), o.end()), o.end()); return o; };
+            check (pcs (chordAt (49)) == std::vector<int> { 2, 5, 10 }, "Prestados en A menor: C# = Bb (bII)");
+            check (pcs (chordAt (54)) == std::vector<int> { 4, 8, 11 }, "Prestados en A menor: F# = E (V mayor)");
+            check (chordAt (61) == shifted (chordAt (49), 12), "Prestados: una octava arriba");
+        }
+
+        setParam (p, "blackKeys", 3);
+        check (chordAt (61) == std::vector<int> { 61 }, "Negras: Pasan tal cual");
+        setParam (p, "blackKeys", 4);
+        check (chordAt (61).empty(), "Negras: Apagadas");
+        setParam (p, "blackKeys", 0);
+
+        // Sesion vieja con "Otras notas pasan" apagado -> Apagadas
+        {
+            juce::MemoryBlock mb; p.getStateInformation (mb);
+            auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+            for (auto* c : xml->getChildIterator()) if (c->getStringAttribute ("id") == "blackKeys") { xml->removeChildElement (c, true); break; }
+            auto* t = xml->createNewChildElement ("PARAM"); t->setAttribute ("id", "thru"); t->setAttribute ("value", 0.0);
+            juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
+            ChordAdictoProcessor q; q.setStateInformation (old.getData(), (int) old.getSize());
+            check ((int) q.apvts.getRawParameterValue ("blackKeys")->load() == 4, "Sesion vieja: 'Otras notas pasan' apagado -> Apagadas");
+        }
     }
 
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)

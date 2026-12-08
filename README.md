@@ -11,7 +11,11 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 1. Cargá Chord Adicto en el slot **MIDI FX** de una pista de instrumento.
 2. Elegí **Tónica** y **Escala**.
 3. Tocá **cualquier tecla blanca del teclado**: C = I, D = ii, E = iii… hasta B = vii. En la octava de **Teclas de acordes** (por defecto **C2 a B2**) el acorde suena como está armado; cada octava más arriba o más abajo toca el mismo acorde una octava más alto o más bajo.
-4. Las teclas negras pasan sin cambios (**Teclas negras pasan**); si lo apagás, no suenan.
+4. Las **teclas negras** (C# D# F# G# A#) hacen lo que elijas en **Teclas negras**:
+   - **Pentatónica** (por defecto): una nota de la pentatónica de la tonalidad por tecla, para tocar melodías sin salirte. En Mayor es la pentatónica mayor (1 2 3 5 6); en las demás escalas, la menor (1 b3 4 5 b7). Cada octava sube o baja la nota.
+   - **Bajo del acorde**: Fund, 3ra, 5ta, 7ma y 8va del último acorde que tocaste, en la octava donde tocás (ideal para el 808).
+   - **Acordes prestados**: en Mayor, C# = bII, D# = bIII, F# = iv, G# = bVI, A# = bVII; en las escalas menores, C# = bII, D# = IV, F# = V, G# = I (mayor) y A# = II (mayor). Suenan sostenidos, en la inversión más cercana al i.
+   - **Pasan tal cual** o **Apagadas**.
 5. También podés hacer click en los pads para escuchar los acordes.
 6. **Arrastrá un pad** a la pista para crear una región MIDI de 1 compás con ese acorde, con su voicing y su ritmo (sostenido, strum o arpegio). Al pasar el mouse aparece una flechita en la esquina del pad.
 

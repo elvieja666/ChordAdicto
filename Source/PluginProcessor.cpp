@@ -20,6 +20,25 @@ namespace
     const juce::StringArray keyNames { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     const juce::StringArray triggerOctaves { "C1", "C2", "C3", "C4" };   // como en Logic: C3 = 60
 
+    // Que hacen las teclas negras (C# D# F# G# A#)
+    enum BlackKeyMode { BlackPentatonic = 0, BlackBass, BlackBorrowed, BlackThru, BlackOff, numBlackKeyModes };
+    const juce::StringArray blackKeyModes { juce::String::fromUTF8 ("Pentat\xc3\xb3nica"), "Bajo del acorde",
+                                            "Acordes prestados", "Pasan tal cual", "Apagadas" };
+
+    // Indice de la tecla negra (C#=0, D#=1, F#=2, G#=3, A#=4), -1 si es blanca
+    int blackKeyIndex (int pc)
+    {
+        static const int map[12] = { -1, 0, -1, 1, -1, -1, 2, -1, 3, -1, 4, -1 };
+        return map[pc];
+    }
+
+    // Acordes prestados: { semitonos desde la tonica, menor? } para cada tecla negra
+    struct Borrowed { int offset; bool minor; const char* name; };
+    const Borrowed borrowedMajor[5] = { { 1, false, "bII" }, { 3, false, "bIII" }, { 5, true, "iv" },
+                                        { 8, false, "bVI" }, { 10, false, "bVII" } };
+    const Borrowed borrowedMinor[5] = { { 1, false, "bII" }, { 5, false, "IV" }, { 7, false, "V" },
+                                        { 0, false, "I" },   { 2, false, "II" } };
+
     juce::StringArray namesOf (int count, const char* (*fn) (int))
     {
         juce::StringArray s;
@@ -52,7 +71,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     choice ("scale",   "Escala",  namesOf (chord::numScales, chord::scaleName), chord::Menor);
     choice ("trigOct", "Teclas",  triggerOctaves, 1);
     toggle ("majorV",  "V mayor", false);
-    toggle ("thru",    "Teclas negras pasan", true);
+    choice ("blackKeys", "Teclas negras", blackKeyModes, BlackPentatonic);
 
     // Color de cada pad (el selector "todos" de la interfaz los cambia a todos juntos)
     const auto colours = namesOf (chord::numColours, chord::colourName);
@@ -111,7 +130,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.scale        = (int) get ("scale");
     s.triggerBase  = 36 + 12 * (int) get ("trigOct");
     s.majorV       = get ("majorV") > 0.5f;
-    s.thru         = get ("thru") > 0.5f;
+    s.blackKeys    = (int) get ("blackKeys");
     for (int d = 0; d < numDegrees; ++d)
     {
         s.colour[(size_t) d] = (int) get (degreeId ("chordCol", d));
@@ -274,7 +293,7 @@ void ChordAdictoProcessor::updateDegreeMask()
 {
     uint32_t m = 0;
     for (auto& c : chords)
-        if (c.used && c.id != idProgression) m |= 1u << c.degree;
+        if (c.used && c.id != idProgression && c.degree >= 0) m |= 1u << c.degree;
     activeDegreeMask = m;
 }
 
@@ -367,6 +386,70 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     }
 
     updateDegreeMask();
+}
+
+// Notas de una tecla negra: pentatonica, bajo del ultimo acorde o acorde prestado
+std::vector<int> ChordAdictoProcessor::blackKeyNotes (const Settings& s, int note) const
+{
+    const int idx = blackKeyIndex (note % 12);
+    if (idx < 0) return {};
+    const int octaveC = note - note % 12;   // el C de la octava donde tocaste
+    std::vector<int> out;
+    auto add = [&out] (int n) { if (n >= 0 && n <= 127) out.push_back (n); };
+
+    if (s.blackKeys == BlackPentatonic)
+    {
+        static const int major[5] = { 0, 2, 4, 7, 9 }, minor[5] = { 0, 3, 5, 7, 10 };
+        add (octaveC + s.key + (s.scale == chord::Mayor ? major : minor)[idx]);
+    }
+    else if (s.blackKeys == BlackBass)   // Fund, 3ra, 5ta, 7ma y 8va del ultimo acorde tocado
+    {
+        const int degree = juce::jlimit (0, numDegrees - 1, arpDegree.load());
+        const auto ch = chord::buildChord (s.key, s.scale, degree, chord::Septima, s.majorV);
+        const int iv[5] = { 0, ch.intervals[1], ch.intervals[2], ch.intervals[3], 12 };
+        add (octaveC + ch.rootPc + iv[idx]);
+    }
+    else if (s.blackKeys == BlackBorrowed)
+    {
+        const auto& b = (s.scale == chord::Mayor ? borrowedMajor : borrowedMinor)[idx];
+        chord::Chord ch;
+        ch.rootPc = (s.key + b.offset) % 12;
+        ch.intervals = { 0, b.minor ? 3 : 4, 7 };
+        ch.colour = chord::Triada;
+        auto vs = s.voicing;
+        vs.leading = chord::LeadFixed;   // la inversion mas cercana al i, como el voice leading
+        vs.fold = false;
+        const auto home = chord::buildChord (s.key, s.scale, 0, s.homeColour);
+        std::vector<int> prev;
+        const int rel = note - s.triggerBase;
+        const int octaves = rel >= 0 ? rel / 12 : -((-rel + 11) / 12);   // como las blancas: la octava sube o baja el acorde
+        for (int n : chord::voice (ch, vs, prev, &home)) add (n + 12 * octaves);
+    }
+    return out;
+}
+
+// Notas sueltas (teclas negras): suenan mientras la tecla esta apretada
+void ChordAdictoProcessor::pressNotes (int id, int channel, const std::vector<int>& notes, int velocity, int pos)
+{
+    releaseChord (id, pos, true);
+    if (notes.empty()) return;
+    ActiveChord* c = nullptr;
+    for (auto& slot : chords) if (! slot.used) { c = &slot; break; }
+    if (c == nullptr) return;
+    *c = ActiveChord {};
+    c->used = true;
+    c->id = id;
+    c->channel = channel;
+    c->degree = -1;
+    c->rhythm = chord::Sostenido;
+    c->velocity = velocity;
+    for (int n : notes)
+        if (c->numNotes < maxNotes) c->notes[(size_t) c->numNotes++] = n;
+    for (int i = 0; i < c->numNotes; ++i)
+    {
+        emitNote (pos, true, channel, c->notes[(size_t) i], velocity);
+        c->sounded[(size_t) i] = true;
+    }
 }
 
 void ChordAdictoProcessor::arpNotesOff (ActiveChord& c, int pos)
@@ -675,9 +758,16 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                         if (m.isNoteOn()) pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true, 12 * octaves);
                         else              releaseChord (id, pos);
                     }
-                    else if (s.thru)   // teclas negras: pasan tal cual si "Teclas negras pasan" esta prendido
+                    else   // teclas negras: segun "Teclas negras"
                     {
-                        emitNote (pos, m.isNoteOn(), ch, note, m.getVelocity());
+                        const int id = ch * 128 + note;
+                        if (s.blackKeys == BlackThru)
+                            emitNote (pos, m.isNoteOn(), ch, note, m.getVelocity());
+                        else if (s.blackKeys != BlackOff)
+                        {
+                            if (m.isNoteOn()) pressNotes (id, ch, blackKeyNotes (s, note), m.getVelocity(), pos);
+                            else              releaseChord (id, pos);
+                        }
                     }
                 }
                 else
@@ -1068,6 +1158,23 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
                     child.setProperty ("value", v == 3 ? chord::Arpegio : v == 2 ? chord::Sostenido : v, nullptr);
                 }
         state.removeProperty ("rhythmVersion", nullptr);
+
+        // Sesiones con el interruptor viejo "Otras notas pasan": prendido -> Pasan tal cual, apagado -> Apagadas
+        {
+            juce::ValueTree thru, black;
+            for (auto child : state)
+            {
+                if (child.getProperty ("id").toString() == "thru")      thru = child;
+                if (child.getProperty ("id").toString() == "blackKeys") black = child;
+            }
+            if (thru.isValid() && ! black.isValid())
+            {
+                juce::ValueTree p ("PARAM");
+                p.setProperty ("id", "blackKeys", nullptr);
+                p.setProperty ("value", (float) thru.getProperty ("value") > 0.5f ? (int) BlackThru : (int) BlackOff, nullptr);
+                state.appendChild (p, nullptr);
+            }
+        }
         state.removeProperty ("progStyle", nullptr);
         state.removeProperty ("cursor", nullptr);
         state.removeProperty ("arpGrid", nullptr);
