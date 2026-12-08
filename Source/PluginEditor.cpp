@@ -24,7 +24,6 @@ namespace
         switch (r)
         {
             case chord::Strum:   return warm;
-            case chord::Stab:    return pink;
             case chord::Arpegio: return violet;
             default:             return green;
         }
@@ -576,9 +575,6 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         ->setTooltip ("Agrega la fundamental una octava abajo del acorde.");
     knob ("strum", "Strum");
     combo ("strumDir", juce::CharPointer_UTF8 ("Direcci\xc3\xb3n"));
-    combo ("pattern", juce::CharPointer_UTF8 ("Patr\xc3\xb3n stab"));
-    knob ("gate", "Gate");
-    knob ("swing", "Swing");
 
     // Arpegio
     combo ("arpSteps",   "Pasos");
@@ -798,7 +794,7 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
                           juce::Justification::topLeft, 5);
     }
     section (sectionVoicing, "VOICING", accent);
-    section (sectionRitmo,   "RITMO",   pink);
+    section (sectionRitmo,   "STRUM",   warm);
     section (sectionArp,     "ARPEGIO", violet);
 
 
@@ -881,14 +877,9 @@ void ChordAdictoEditor::resized()
     {
         auto r = sectionRitmo.reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (8);
         place ("strum", r.removeFromLeft (72));
-        auto combos = r.removeFromLeft (170);
-        combos.removeFromLeft (6);
-        place ("strumDir", combos.removeFromTop (44));
-        combos.removeFromTop (4);
-        place ("pattern", combos.removeFromTop (44));
-        r.removeFromLeft (6);
-        place ("gate", r.removeFromLeft (72));
-        place ("swing", r.removeFromLeft (72));
+        r.removeFromLeft (10);
+        auto combo = r.removeFromLeft (170);
+        place ("strumDir", combo.withSizeKeepingCentre (combo.getWidth(), 44));
     }
 
     area.removeFromTop (gap);

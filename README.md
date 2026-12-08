@@ -1,6 +1,6 @@
 # Chord Adicto
 
-Acordes con una sola tecla, pensado para pop, urbano y electrónica. Elegís tonalidad y escala, y cada tecla blanca de una octava dispara un acorde que siempre suena bien. Los voicings se encadenan solos, cada acorde puede ir sostenido, en strum o en stabs, y armás la progresión para arrastrarla a la pista.
+Acordes con una sola tecla, pensado para pop, urbano y electrónica. Elegís tonalidad y escala, y cada tecla blanca de una octava dispara un acorde que siempre suena bien. Los voicings se encadenan solos, cada acorde puede ir sostenido, en strum o arpegiado, y armás la progresión para arrastrarla a la pista.
 
 Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silicon).
 
@@ -13,7 +13,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 3. Tocá las teclas blancas de la octava de acordes (por defecto **C2 a B2**). C = I, D = ii, E = iii… hasta B = vii. Las negras de esa octava no suenan.
 4. Las demás notas pasan sin cambios (**Otras notas pasan**), así tocás la melodía en la misma pista.
 5. También podés hacer click en los pads para escuchar los acordes.
-6. **Arrastrá un pad** a la pista para crear una región MIDI de 1 compás con ese acorde, con su voicing y su ritmo (sostenido, strum, stab o arpegio). Al pasar el mouse aparece una flechita en la esquina del pad.
+6. **Arrastrá un pad** a la pista para crear una región MIDI de 1 compás con ese acorde, con su voicing y su ritmo (sostenido, strum o arpegio). Al pasar el mouse aparece una flechita en la esquina del pad.
 
 ## Controles
 
@@ -24,16 +24,14 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
 | Pads | **Color** (combo de arriba) | Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, para ese acorde. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
 | | **Registro** (segundo renglón) | *Normal*: posición fundamental, en orden del i al VII. *Normal ↑ / ↓*: lo mismo, una octava arriba o abajo. *Voice leading*: la inversión más cercana al i (siempre la misma); *Voice leading ↑ / ↓*: lo mismo, una octava arriba o abajo. El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
-| | **Ritmo** (tercer renglón) | *Sostenido*, *Strum*, *Stab* o *Arpegio*, para cada acorde por separado. |
+| | **Ritmo** (tercer renglón) | *Sostenido*, *Strum* o *Arpegio*, para cada acorde por separado. |
 | Acordes (izquierda) | **Cambiar todos: color** | Cambia el color de los 7 pads a la vez. Después podés cambiar cada uno abajo de su pad; si quedan distintos, dice *Mezcla*. |
-| | **Cambiar todos: ritmo** | Lo mismo para el ritmo: Sostenido, Strum, Stab o Arpegio en los 7 pads de una vez. |
+| | **Cambiar todos: ritmo** | Lo mismo para el ritmo: Sostenido, Strum o Arpegio en los 7 pads de una vez. |
 | Voicing | **Voces** | 3, 4 o 5 voces (sin contar el bajo). |
 | | **Registro** | Alrededor de qué nota se ubican los acordes. |
 | | **Abierto** | Voicing abierto (drop 2): más aire entre las voces. |
 | | **Bajo** | Agrega la fundamental abajo, siempre en la misma franja (una octava debajo del registro), sin saltos de octava. |
-| Ritmo | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
-| | **Patrón stab** | Negras, Corcheas, Semicorcheas, Contratiempo house, Dembow 3-3-2, Perreo, Piano house (2 compases), Síncopa. |
-| | **Gate / Swing** | Largo de cada golpe y swing de las semicorcheas. |
+| Strum | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
 
 ### Arpegio (por pasos)
 
@@ -62,9 +60,9 @@ Los pasos prendidos se ven en violeta; los apagados, como un borde vacío.
 
 El arpegio toca **solo notas del acorde**: si un paso tiene una nota que el acorde no tiene (por ejemplo una 6ta en una tríada, o una nota de un patrón de referencia), suena la nota del acorde más cercana, y la grilla la muestra así. El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na), con **sus4** la 4ta y con **Power** la 5ta. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla. Mientras suena, la grilla marca el paso que está tocando.
 
-Los stabs siguen el tempo del proyecto. Con el transporte parado, el patrón arranca cuando tocás.
+El arpegio sigue el tempo del proyecto. Con el transporte parado, arranca cuando tocás.
 
-Colores de los pads: verde = sostenido, naranja = strum, rosa = stab, violeta = arpegio.
+Colores de los pads: verde = sostenido, naranja = strum, violeta = arpegio.
 
 ## Progresión
 

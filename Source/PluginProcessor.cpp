@@ -75,16 +75,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " ms"; })));
     choice ("strumDir", "Direccion", { "Arriba", "Abajo" }, 0);
 
-    StringArray patternNames;
-    for (auto& p : chord::patterns()) patternNames.add (p.name);
-    choice ("pattern", "Patron", patternNames, 4);
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "gate", 1 }, "Gate",
-        NormalisableRange<float> (10.0f, 100.0f, 1.0f), 60.0f, AudioParameterFloatAttributes().withLabel ("%")
-            .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + "%"; })));
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "swing", 1 }, "Swing",
-        NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f, AudioParameterFloatAttributes().withLabel ("%")
-            .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + "%"; })));
-
     // Arpegiador por pasos
     StringArray arpRates;
     for (auto& rt : chord::arp::rates()) arpRates.add (rt.first);
@@ -137,9 +127,6 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.voicing.fold      = false;
     s.strumMs   = get ("strum");
     s.strumDown = get ("strumDir") > 0.5f;
-    s.pattern   = juce::jlimit (0, (int) chord::patterns().size() - 1, (int) get ("pattern"));
-    s.gate      = get ("gate") / 100.0;
-    s.swing     = get ("swing") / 100.0;
     s.progLen   = get ("progLen") > 0.5f ? 8 : 4;
     s.progPlay  = get ("progPlay") > 0.5f;
 
@@ -345,7 +332,7 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
         {
             bool otherClocked = false;
             for (auto& o : chords)
-                if (o.used && &o != c && (o.rhythm == chord::Stab || o.rhythm == chord::Arpegio)) otherClocked = true;
+                if (o.used && &o != c && o.rhythm == chord::Arpegio) otherClocked = true;
 
             // Sin transporte: el arp arranca justo cuando tocas
             if (! t.playing && ! otherClocked)
@@ -364,36 +351,6 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
                 queueArpStep (*c, s, (long long) k, c->pressPpq);
                 c->lastFiredPpq = start;
             }
-            break;
-        }
-        case chord::Stab:
-        {
-            bool otherStab = false;
-            for (auto& o : chords)
-                if (o.used && &o != c && (o.rhythm == chord::Stab || o.rhythm == chord::Arpegio)) otherStab = true;
-
-            // Sin transporte: el patron arranca justo cuando tocas
-            if (! t.playing && ! otherStab)
-                t.ppqStart = -pos / t.samplesPerBeat;
-
-            c->pressPpq = t.ppqAt (pos);
-            c->prevPpqEnd = t.ppqStart;
-
-            // Si tocas apenas despues de un golpe, suena igual (no se pierde)
-            const auto& p = chord::patterns()[(size_t) s.pattern];
-            const double k = std::floor (c->pressPpq / p.lengthBeats);
-            for (int kk = -1; kk <= 0; ++kk)
-                for (auto& st : p.steps)
-                {
-                    const double start = (k + kk) * p.lengthBeats + st.start + chord::swingShift (st.start, s.swing);
-                    if (start <= c->pressPpq + 1e-9 && c->pressPpq - start < 0.125)
-                    {
-                        for (int i = 0; i < c->numNotes; ++i) emitNote (pos, true, channel, c->notes[(size_t) i], velocity);
-                        c->stabSounding = true;
-                        c->stabOffPpq = start + st.length * s.gate;
-                        c->lastFiredPpq = start;
-                    }
-                }
             break;
         }
         case chord::Sostenido:
@@ -437,8 +394,7 @@ void ChordAdictoProcessor::releaseChord (int id, int pos, bool force)
 
         for (int i = 0; i < c.numNotes; ++i)
         {
-            const bool on = c.rhythm == chord::Stab ? c.stabSounding : c.sounded[(size_t) i];
-            if (on) emitNote (pos, false, c.channel, c.notes[(size_t) i], 0);
+            if (c.sounded[(size_t) i]) emitNote (pos, false, c.channel, c.notes[(size_t) i], 0);
         }
         c.used = false;
     }
@@ -464,58 +420,6 @@ void ChordAdictoProcessor::scheduleStrums (const BlockTiming& t)
             emitNote (pos, true, c.channel, c.notes[(size_t) i], c.velocity);
             c.sounded[(size_t) i] = true;
         }
-    }
-}
-
-void ChordAdictoProcessor::scheduleStabs (const Settings& s, const BlockTiming& t)
-{
-    const auto& p = chord::patterns()[(size_t) s.pattern];
-    const double ppqStart = t.ppqStart, ppqEnd = t.ppqEnd();
-
-    for (auto& c : chords)
-    {
-        if (! c.used || c.rhythm != chord::Stab) continue;
-
-        auto allOff = [&] (int pos)
-        {
-            for (int i = 0; i < c.numNotes; ++i) emitNote (pos, false, c.channel, c.notes[(size_t) i], 0);
-            c.stabSounding = false;
-        };
-
-        // El transporte salto para atras (loop) o cambio de reloj
-        if (ppqStart < c.prevPpqEnd - 1e-6 || (c.stabSounding && c.stabOffPpq > ppqEnd + 16.0))
-        {
-            if (c.stabSounding) allOff (0);
-            c.lastFiredPpq = -1.0e9;
-            c.pressPpq = -1.0e9;
-        }
-
-        const double L = p.lengthBeats;
-        for (double k = std::floor (ppqStart / L) - 1.0; k * L <= ppqEnd; k += 1.0)
-        {
-            for (auto& st : p.steps)
-            {
-                const double start = k * L + st.start + chord::swingShift (st.start, s.swing);
-                if (start < ppqStart || start >= ppqEnd) continue;
-                if (start <= c.lastFiredPpq + 1e-9 || start < c.pressPpq - 1e-9) continue;
-
-                if (c.stabSounding && c.stabOffPpq <= start)
-                    allOff (t.sampleOf (juce::jmax (c.stabOffPpq, ppqStart)));
-                if (c.stabSounding)
-                    allOff (t.sampleOf (start));
-
-                const int pos = t.sampleOf (start);
-                for (int i = 0; i < c.numNotes; ++i) emitNote (pos, true, c.channel, c.notes[(size_t) i], c.velocity);
-                c.stabSounding = true;
-                c.stabOffPpq = start + st.length * s.gate;
-                c.lastFiredPpq = start;
-            }
-        }
-
-        if (c.stabSounding && c.stabOffPpq < ppqEnd)
-            allOff (t.sampleOf (juce::jmax (c.stabOffPpq, ppqStart)));
-
-        c.prevPpqEnd = ppqEnd;
     }
 }
 
@@ -773,7 +677,6 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
 
     scheduleStrums (t);
-    scheduleStabs (s, t);
     scheduleArps (s, t);
 
     {
@@ -842,7 +745,6 @@ void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const
                                            int deg, int bar, std::vector<int>& prev) const
 {
     constexpr double barBeats = 4.0;
-    const auto& pat = chord::patterns()[(size_t) s.pattern];
 
     const auto notes = voiceFor (s, deg, prev);
     const double barStart = bar * barBeats, barEnd = barStart + barBeats;
@@ -866,16 +768,6 @@ void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const
             for (int i = 0; i < n; ++i)
                 add (hits[i].note, k * len + hits[i].start, k * len + hits[i].start + hits[i].dur);
         }
-    }
-    else if (rhythm == chord::Stab)
-    {
-        for (double k = std::floor (barStart / pat.lengthBeats); k * pat.lengthBeats < barEnd; k += 1.0)
-            for (auto& st : pat.steps)
-            {
-                const double on = k * pat.lengthBeats + st.start + chord::swingShift (st.start, s.swing);
-                if (on < barStart || on >= barEnd) continue;
-                for (int n : notes) add (n, on, on + st.length * s.gate);
-            }
     }
     else
     {
@@ -1060,6 +952,7 @@ void ChordAdictoProcessor::getStateInformation (juce::MemoryBlock& dest)
     for (auto& g : arpGrid) grid.add (juce::String ((juce::int64) g.load()));
     state.setProperty ("arpGrid", grid.joinIntoString (","), nullptr);
     state.setProperty ("arpPreset", arpPresetName, nullptr);
+    state.setProperty ("rhythmVersion", 2, nullptr);   // 2 = sin Stab (Sostenido, Strum, Arpegio)
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
@@ -1087,6 +980,16 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
 
         state.removeProperty ("progression", nullptr);
         state.removeProperty ("arpPreset", nullptr);
+
+        // Sesiones viejas (Sostenido, Strum, Stab, Arpegio): el Stab pasa a Sostenido y el Arpegio se corre
+        if ((int) state.getProperty ("rhythmVersion", 1) < 2)
+            for (auto child : state)
+                if (child.getProperty ("id").toString().startsWith ("rhy"))
+                {
+                    const int v = juce::roundToInt ((float) child.getProperty ("value"));
+                    child.setProperty ("value", v == 3 ? chord::Arpegio : v == 2 ? chord::Sostenido : v, nullptr);
+                }
+        state.removeProperty ("rhythmVersion", nullptr);
         state.removeProperty ("progStyle", nullptr);
         state.removeProperty ("cursor", nullptr);
         state.removeProperty ("arpGrid", nullptr);

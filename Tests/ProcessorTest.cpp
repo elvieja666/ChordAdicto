@@ -158,53 +158,6 @@ int main()
         check (countOns (out) == 2 && countOffs (out) == 2, "Strum cortado: 2 on, 2 off");
     }
 
-    // 5) Stab con el transporte parado: dembow a 120 bpm, 2 segundos = 4 negras = 2 ciclos de 3 golpes
-    {
-        setParam (p, "rhy1", chord::Stab);
-        setParam (p, "pattern", 4);   // Dembow 3-3-2
-        const auto t0 = clock + 64;
-        auto out = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 100) },
-                                  { t0 + 96000 - 100, juce::MidiMessage::noteOff (1, 48) } }, 200, clock);
-        const int hits = countOns (out) / 5;
-        std::printf ("      golpes: %d, primeros tiempos:", hits);
-        int shown = 0;
-        for (auto& e : out) if (e.m.isNoteOn() && shown++ % 5 == 0) std::printf (" %.2f", (e.t - t0) / 24000.0);
-        std::printf ("\n");
-        check (hits == 6, "Stab parado: 6 golpes en 4 negras");
-        check (countOns (out) == countOffs (out), "Stab parado: on = off");
-    }
-
-    // 6) Stab con el proyecto sonando: los golpes caen en la grilla
-    {
-        ph.playing = true; ph.ppq = 0.3;   // arranca un poco despues del 1
-        auto out = run (p, &ph, { { clock + 0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 100) } }, 190, clock);   // ~4 negras
-        auto rest = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 48) } }, 5, clock);
-        out.insert (out.end(), rest.begin(), rest.end());
-        bool onGrid = true;
-        const double startPpq = 0.3;
-        juce::int64 firstT = -1;
-        for (auto& e : out)
-            if (e.m.isNoteOn())
-            {
-                if (firstT < 0) firstT = e.t;
-                const double ppq = startPpq + (e.t - (firstT)) / 24000.0;
-                (void) ppq;
-            }
-        // los golpes deben estar en 0.75, 1.5, 2, 2.75, 3.5 (el de 0 se perdio: tocaste 0.3 despues)
-        std::vector<double> got;
-        const juce::int64 base = clock - 195 * 512;   // muestra donde ppq = 0.3
-        for (auto& e : out) if (e.m.isNoteOn()) got.push_back (0.3 + (e.t - base) / 24000.0);
-        std::printf ("      golpes en:");
-        for (size_t i = 0; i < got.size(); i += 5) std::printf (" %.3f", got[i]);
-        std::printf ("\n");
-        const double want[] = { 0.75, 1.5, 2.0, 2.75, 3.5 };
-        onGrid = got.size() >= 25;
-        for (int i = 0; onGrid && i < 5; ++i) onGrid &= std::abs (got[(size_t) i * 5] - want[i]) < 0.001;
-        check (onGrid, "Stab con transporte: en la grilla");
-        check (countOns (out) == countOffs (out), "Stab con transporte: on = off");
-        ph.playing = false;
-    }
-
     // 7) Grabar + progresion tocada con el proyecto
     {
         setParam (p, "rhy1", chord::Sostenido);
@@ -320,6 +273,26 @@ int main()
         check (played == expect, "Progresion tocada = casillero guardado");
         p.clearProgression();
         setParam (p, "rhy3", chord::Sostenido);
+    }
+
+    // 9c) Sesion vieja (con Stab): Stab -> Sostenido, Arpegio sigue siendo Arpegio
+    {
+        juce::MemoryBlock mb; p.getStateInformation (mb);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        xml->removeAttribute ("rhythmVersion");
+        for (auto* c : xml->getChildIterator())
+        {
+            if (c->getStringAttribute ("id") == "rhy1") c->setAttribute ("value", 2);   // viejo Stab
+            if (c->getStringAttribute ("id") == "rhy2") c->setAttribute ("value", 3);   // viejo Arpegio
+            if (c->getStringAttribute ("id") == "rhy3") c->setAttribute ("value", 1);   // Strum
+        }
+        juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
+        ChordAdictoProcessor q; q.setStateInformation (old.getData(), (int) old.getSize());
+        check (q.rhythmFor (0) == chord::Sostenido && q.rhythmFor (1) == chord::Arpegio && q.rhythmFor (2) == chord::Strum,
+               "Sesion vieja: Stab -> Sostenido, Arpegio y Strum se mantienen");
+        juce::MemoryBlock again; q.getStateInformation (again);
+        ChordAdictoProcessor r; r.setStateInformation (again.getData(), (int) again.getSize());
+        check (r.rhythmFor (1) == chord::Arpegio, "Sesion nueva: no se convierte dos veces");
     }
 
     // 11) Arpegiador por pasos
@@ -518,9 +491,6 @@ int main()
         p.exportChordMidi (3, dir.getChildFile ("pad_arp.mid"));
         check (countIn (dir.getChildFile ("pad_arp.mid"), last) == 16 && last <= 4.0, "Pad arpegio: 16 notas en 1 compas");
 
-        setParam (p, "rhy4", chord::Stab);
-        p.exportChordMidi (3, dir.getChildFile ("pad_stab.mid"));
-        check (countIn (dir.getChildFile ("pad_stab.mid"), last) > 5 && last <= 4.0, "Pad stab: golpes dentro del compas");
         setParam (p, "rhy4", chord::Sostenido);
 
         check (! p.exportChordMidi (9, dir.getChildFile ("pad_x.mid")), "Pad invalido: no exporta");

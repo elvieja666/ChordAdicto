@@ -459,44 +459,12 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
 // ---------------------------------------------------------------------------
 //  Ritmo
 // ---------------------------------------------------------------------------
-enum Rhythm { Sostenido = 0, Strum, Stab, Arpegio, numRhythms };
+enum Rhythm { Sostenido = 0, Strum, Arpegio, numRhythms };
 
 inline const char* rhythmName (int r)
 {
-    static const char* names[] = { "Sostenido", "Strum", "Stab", "Arpegio" };
+    static const char* names[] = { "Sostenido", "Strum", "Arpegio" };
     return names[std::clamp (r, 0, (int) numRhythms - 1)];
-}
-
-struct Step { double start, length; };   // en negras
-
-struct Pattern
-{
-    const char* name;
-    double lengthBeats;
-    std::vector<Step> steps;
-};
-
-inline const std::vector<Pattern>& patterns()
-{
-    static const std::vector<Pattern> p {
-        { "Negras",              4.0, { {0,1}, {1,1}, {2,1}, {3,1} } },
-        { "Corcheas",            1.0, { {0,0.5}, {0.5,0.5} } },
-        { "Semicorcheas",        1.0, { {0,0.25}, {0.25,0.25}, {0.5,0.25}, {0.75,0.25} } },
-        { "Contratiempo house",  1.0, { {0.5,0.5} } },
-        { "Dembow 3-3-2",        2.0, { {0,0.75}, {0.75,0.75}, {1.5,0.5} } },
-        { "Perreo",              4.0, { {0,0.5}, {0.75,0.5}, {1.5,0.5}, {2.0,0.5}, {2.75,0.5}, {3.5,0.5} } },
-        { "Piano house",         8.0, { {0,0.5}, {0.75,0.5}, {1.5,0.5}, {2.5,0.5}, {3.25,0.75},
-                                        {4.5,0.5}, {5.25,0.5}, {6.0,0.5}, {6.75,0.5}, {7.5,0.5} } },
-        { "Sincopa",             4.0, { {0,0.75}, {0.75,0.75}, {1.5,1.0}, {2.5,0.5}, {3.0,1.0} } },
-    };
-    return p;
-}
-
-// Corrimiento del swing (en negras) para un inicio dado: solo las semicorcheas "de atras".
-inline double swingShift (double startBeats, double swing01)
-{
-    const double pos = std::fmod (startBeats, 0.5);
-    return std::abs (pos - 0.25) < 1e-6 ? swing01 * 0.125 : 0.0;
 }
 
 // ---------------------------------------------------------------------------

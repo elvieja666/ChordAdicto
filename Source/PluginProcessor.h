@@ -111,8 +111,6 @@ private:
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
         bool strumDown = false;
-        int pattern = 0;
-        double gate = 0.6, swing = 0.0;
         int progLen = 4;
         bool progPlay = false;
         chord::arp::Settings arp;
@@ -143,9 +141,8 @@ private:
         std::array<int, maxNotes> notes {};
         std::array<bool, maxNotes> sounded {};
         std::array<juce::int64, maxNotes> onTime {};   // strum: muestra absoluta de cada nota
-        // stab
-        bool stabSounding = false;
-        double stabOffPpq = 0.0, lastFiredPpq = -1.0e9, pressPpq = 0.0, prevPpqEnd = 0.0;
+        // arpegio: reloj
+        double lastFiredPpq = -1.0e9, pressPpq = 0.0, prevPpqEnd = 0.0;
         // arpegio: notas programadas (pueden superponerse: acordes, ligaduras, divisiones)
         struct ArpNote { int note; double onPpq, offPpq; bool started; };
         std::array<ArpNote, 48> arpNotes {};
@@ -173,7 +170,6 @@ private:
     void releaseChord (int id, int pos, bool force = false);
     void releaseAll (int pos);
     void scheduleStrums (const BlockTiming&);
-    void scheduleStabs (const Settings&, const BlockTiming&);
     void scheduleArps (const Settings&, const BlockTiming&);
     void queueArpStep (ActiveChord&, const Settings&, long long k, double stepStartPpq);
     int  arpHits (const Settings&, int degree, int colour, int placement, const std::vector<int>& chordNotes, long long k, chord::arp::Hit* out, int maxOut) const;
