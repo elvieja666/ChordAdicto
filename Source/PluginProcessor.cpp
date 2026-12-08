@@ -687,7 +687,9 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
         if (! c.used || c.rhythm != chord::Arpegio) continue;
 
         // El transporte salto para atras (loop) o cambio de reloj
-        if (ppqStart < c.prevPpqEnd - 1e-6)
+        // Salto del transporte (loop, reubicacion): solo si vuelve atras de verdad. Los DAW (Logic) informan la
+        // posicion con pequenas diferencias entre bloques; tomarlas como salto cortaba todas las notas.
+        if (ppqStart < c.prevPpqEnd - jumpTolerance)
         {
             arpNotesOff (c, 0);
             c.lastFiredPpq = -1.0e9;
@@ -793,7 +795,11 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         auto barAt = [&] (double ppq) { return (juce::int64) std::floor (ppq / t.barBeats + 1e-9); };
         auto slotFor = [&] (juce::int64 bar) { return (int) (((bar % s.progLen) + s.progLen) % s.progLen); };
 
-        const auto first = barAt (t.ppqStart);
+        auto first = barAt (t.ppqStart);
+        // El transporte volvio apenas para atras justo despues del borde del compas: sigue siendo el mismo compas
+        if (progressionBar >= 0 && first == progressionBar - 1
+            && t.ppqStart > (double) progressionBar * t.barBeats - jumpTolerance)
+            first = progressionBar;
         if (first != progressionBar)
         {
             in.add ({ 0, 4, 0, {} });

@@ -1,3 +1,4 @@
+#include <map>
 // Test del procesador: mete MIDI, corre bloques y revisa lo que sale.
 #include "../Source/PluginProcessor.h"
 using namespace chord;
@@ -678,6 +679,76 @@ int main()
             check (! has (st, 7) && countOns (out) == countOffs (out), "Grabado: soltado sin otro acorde, se apaga a la media negra");
         }
         setParam (p, "rhy2", chord::Sostenido);
+    }
+
+    // 11d) Transporte con pequenas variaciones de posicion (como en Logic): el arp no se corta
+    {
+        setParam (p, "rhy1", chord::Arpegio); setParam (p, "arpLatch", 0.0f); setParam (p, "arpRate", 2);
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } });
+        for (double jitter : { 1.0e-5, 1.0e-3 })
+        {
+            ph.playing = true; ph.ppq = 0.0;
+            juce::Random rnd (7);
+            std::vector<Ev> all;
+            const auto base = clock;
+            for (int b = 0; b < 400; ++b)
+            {
+                std::vector<Ev> evs;
+                if (b == 0) evs.push_back ({ clock + 3, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
+                if (b == 380) evs.push_back ({ clock + 3, juce::MidiMessage::noteOff (1, 48) });
+                ph.ppq = (double) (clock - base) / 24000.0 + (rnd.nextDouble() * 2.0 - 1.0) * jitter;
+                auto out = run (p, &ph, evs, 1, clock);
+                all.insert (all.end(), out.begin(), out.end());
+            }
+            ph.playing = false;
+            auto tail = run (p, &ph, {}, 30, clock);
+            all.insert (all.end(), tail.begin(), tail.end());
+            int shortNotes = 0, ons = 0;
+            std::map<int, juce::int64> onAt;
+            for (auto& e : all)
+            {
+                if (e.m.isNoteOn()) { ++ons; onAt[e.m.getNoteNumber()] = e.t; }
+                else if (e.m.isNoteOff() && onAt.count (e.m.getNoteNumber()))
+                {
+                    if (e.t - onAt[e.m.getNoteNumber()] < 4000) ++shortNotes;   // un paso = 6000 muestras
+                    onAt.erase (e.m.getNoteNumber());
+                }
+            }
+            check (ons >= 32 && shortNotes == 0 && countOns (all) == countOffs (all),
+                   (jitter < 1.0e-4 ? "Transporte con variaciones chicas: el arp no se corta" : "Transporte con variaciones grandes: el arp no se corta"));
+        }
+
+        // Progresion con variaciones: cada compas aprieta su acorde una sola vez
+        p.clearProgression();
+        setParam (p, "rhy1", chord::Sostenido);
+        const int degs[] = { 0, 3, 5, 4 };
+        for (int i = 0; i < 4; ++i) p.setSlot (i, degs[i]);
+        setParam (p, "progLen", 0.0f);
+        setParam (p, "progPlay", 1.0f);
+        {
+            ph.playing = true;
+            juce::Random rnd (3);
+            const auto base = clock;
+            std::vector<Ev> all;
+            for (int b = 0; b < 760; ++b)
+            {
+                ph.ppq = (double) (clock - base) / 24000.0 + (rnd.nextDouble() * 2.0 - 1.0) * 1.0e-3;
+                auto out = run (p, &ph, {}, 1, clock);
+                all.insert (all.end(), out.begin(), out.end());
+            }
+            ph.playing = false;
+            setParam (p, "progPlay", 0.0f);
+            auto tail = run (p, &ph, {}, 4, clock);
+            all.insert (all.end(), tail.begin(), tail.end());
+            // agrupa los note on por momento: tiene que haber exactamente 4 ataques de acorde (uno por compas)
+            std::vector<juce::int64> attacks;
+            for (auto& e : all)
+                if (e.m.isNoteOn() && e.t - base < 4 * 96000 - 1000 && (attacks.empty() || e.t - attacks.back() > 2000))
+                    attacks.push_back (e.t);
+            check (attacks.size() == 4 && countOns (all) == countOffs (all), "Progresion con variaciones: un acorde por compas, sin repetir");
+        }
+        setParam (p, "rhy1", chord::Arpegio);
+        p.clearProgression();
     }
 
     // 12) Arrastrar un pad: un compas de ese acorde
