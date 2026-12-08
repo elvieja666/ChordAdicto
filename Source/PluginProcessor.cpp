@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     choice ("scale",   "Escala",  namesOf (chord::numScales, chord::scaleName), chord::Menor);
     choice ("trigOct", "Teclas",  triggerOctaves, 1);
     toggle ("majorV",  "V mayor", false);
-    toggle ("thru",    "Otras notas pasan", true);
+    toggle ("thru",    "Teclas negras pasan", true);
 
     // Color de cada pad (el selector "todos" de la interfaz los cambia a todos juntos)
     const auto colours = namesOf (chord::numColours, chord::colourName);
@@ -279,7 +279,7 @@ void ChordAdictoProcessor::updateDegreeMask()
 }
 
 void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velocity, int pos,
-                                       const Settings& s, BlockTiming& t, bool fromUser)
+                                       const Settings& s, BlockTiming& t, bool fromUser, int transpose)
 {
     releaseChord (id, pos, true);
 
@@ -304,8 +304,10 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     c->placement = s.placement[(size_t) degree];
     arpDegree = degree;   // el piano roll del arp muestra el color del ultimo acorde tocado
     c->velocity = velocity;
-    c->numNotes = juce::jmin ((int) notes.size(), maxNotes);
-    for (int i = 0; i < c->numNotes; ++i) c->notes[(size_t) i] = notes[(size_t) i];
+    c->transpose = transpose;
+    for (int n : notes)
+        if (c->numNotes < maxNotes && n + transpose >= 0 && n + transpose <= 127)
+            c->notes[(size_t) c->numNotes++] = n + transpose;
 
     if (fromUser && recording.load())
     {
@@ -489,10 +491,12 @@ void ChordAdictoProcessor::queueArpStep (ActiveChord& c, const Settings& s, long
 
     for (int i = 0; i < n && c.numArpNotes < (int) c.arpNotes.size(); ++i)
     {
+        const int note = hits[i].note + c.transpose;
+        if (note < 0 || note > 127) continue;
         const double on = juce::jmax (fromPpq, stepStart + hits[i].start);
         const double off = stepStart + hits[i].start + hits[i].dur;
         if (off - on < 1.0 / 128.0) continue;
-        c.arpNotes[(size_t) c.numArpNotes++] = { hits[i].note, on, off, false };
+        c.arpNotes[(size_t) c.numArpNotes++] = { note, on, off, false };
     }
 }
 
@@ -660,19 +664,18 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 {
                     const int note = m.getNoteNumber();
                     const int ch = m.getChannel();
+                    // Todas las teclas blancas tocan acordes. La octava de "Teclas de acordes" suena normal;
+                    // cada octava de mas o de menos sube o baja el acorde una octava.
                     const int rel = note - s.triggerBase;
-                    if (rel >= 0 && rel < 12)
+                    const int deg = whiteKeyIndex (((rel % 12) + 12) % 12);
+                    if (deg >= 0)
                     {
-                        const int deg = whiteKeyIndex (rel);
-                        if (deg >= 0)
-                        {
-                            const int id = ch * 128 + note;
-                            if (m.isNoteOn()) pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true);
-                            else              releaseChord (id, pos);
-                        }
-                        // las negras de la octava de acordes no suenan
+                        const int octaves = rel >= 0 ? rel / 12 : -((-rel + 11) / 12);
+                        const int id = ch * 128 + note;
+                        if (m.isNoteOn()) pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true, 12 * octaves);
+                        else              releaseChord (id, pos);
                     }
-                    else if (s.thru)
+                    else if (s.thru)   // teclas negras: pasan tal cual si "Teclas negras pasan" esta prendido
                     {
                         emitNote (pos, m.isNoteOn(), ch, note, m.getVelocity());
                     }

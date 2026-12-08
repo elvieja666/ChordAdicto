@@ -139,13 +139,27 @@ int main()
         check (ok, "Registro por acorde: Normal arriba / abajo");
     }
 
-    // 2) Otra nota fuera de la octava pasa tal cual; negra de la octava no suena
+    // 2) Todo el teclado: cada octava sube o baja el acorde; las negras pasan tal cual (o no suenan)
     {
-        auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 72, (juce::uint8) 80) },
-                                  { clock + 20, juce::MidiMessage::noteOn (1, 49, (juce::uint8) 80) },
-                                  { clock + 3000, juce::MidiMessage::noteOff (1, 72) },
-                                  { clock + 3000, juce::MidiMessage::noteOff (1, 49) } }, 10, clock);
-        check (countOns (out) == 1 && out[0].m.getNoteNumber() == 72, "thru: pasa la 72, la negra 49 no");
+        auto chordAt = [&] (int key)
+        {
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, key, (juce::uint8) 80) },
+                                      { clock + 3000, juce::MidiMessage::noteOff (1, key) } }, 10, clock);
+            std::vector<int> v;
+            for (auto& e : out) if (e.m.isNoteOn()) v.push_back (e.m.getNoteNumber());
+            std::sort (v.begin(), v.end());
+            return v;
+        };
+        const auto base = chordAt (48);   // C2 = octava de acordes por defecto
+        auto shifted = [] (std::vector<int> v, int d) { for (auto& n : v) n += d; return v; };
+        check (base.size() >= 3, "Teclado: C2 toca el I");
+        check (chordAt (72) == shifted (base, 24), "Teclado: C4 toca el I dos octavas arriba");
+        check (chordAt (36) == shifted (base, -12), "Teclado: C1 toca el I una octava abajo");
+        check (chordAt (79) == shifted (chordAt (55), 24), "Teclado: G4 = el V de la octava de acordes, dos octavas arriba");
+        check (chordAt (61) == std::vector<int> { 61 }, "Teclado: la negra pasa tal cual");
+        setParam (p, "thru", 0.0f);
+        check (chordAt (61).empty(), "Teclado: con 'Teclas negras pasan' apagado, la negra no suena");
+        setParam (p, "thru", 1.0f);
     }
 
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)

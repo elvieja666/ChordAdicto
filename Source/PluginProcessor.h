@@ -140,6 +140,7 @@ private:
     {
         bool used = false;
         int id = 0, channel = 1, degree = 0, rhythm = 0, velocity = 100, colour = 0, placement = 0;
+        int transpose = 0;   // semitonos: la tecla tocada en otra octava sube o baja el acorde
         int numNotes = 0;
         std::array<int, maxNotes> notes {};
         std::array<bool, maxNotes> sounded {};
@@ -169,7 +170,8 @@ private:
 
     enum { idUiBase = 100000, idProgression = 200000 };
 
-    void pressChord (int id, int channel, int degree, int velocity, int pos, const Settings&, BlockTiming&, bool fromUser);
+    void pressChord (int id, int channel, int degree, int velocity, int pos, const Settings&, BlockTiming&, bool fromUser,
+                     int transpose = 0);
     void releaseChord (int id, int pos, bool force = false);
     void releaseAll (int pos);
     void scheduleStrums (const BlockTiming&);

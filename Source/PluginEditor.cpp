@@ -593,7 +593,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     combo ("key", juce::CharPointer_UTF8 ("T\xc3\xb3nica"));
     combo ("scale", "Escala");
     combo ("trigOct", "Teclas de acordes");
-    toggle ("thru", "Otras notas pasan");
+    toggle ("thru", "Teclas negras pasan");
     toggle ("majorV", "V mayor");
     static_cast<juce::ToggleButton*> (controls.at ("majorV")->control.get())->setTooltip ("En Menor o D\xc3\xb3rica: el v pasa a ser mayor (Em -> E, Em7 -> E7). El resto de los acordes no cambia.");
 
