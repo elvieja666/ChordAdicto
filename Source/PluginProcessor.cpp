@@ -560,8 +560,10 @@ void ChordAdictoProcessor::releaseChord (int id, int pos, bool force)
                 c.latched = true;
                 continue;
             }
-            // Al soltar, el arp sigue media negra mas: si en ese rato entra otro acorde, empalma sin hueco
-            if (! force && id != idProgression && curTiming != nullptr && ! c.releasing)
+            // Al soltar con el transporte andando (MIDI grabado), el arp sigue media negra mas: si en ese rato
+            // entra otro acorde, empalma sin hueco. Con el transporte parado se corta al soltar (en vivo, y porque
+            // el DAW puede dejar de procesar el plugin cuando no entra MIDI: la ultima nota quedaria colgada).
+            if (! force && id != idProgression && curTiming != nullptr && curTiming->playing && ! c.releasing)
             {
                 c.releasing = true;
                 c.releasePpq = curTiming->ppqAt (pos) + arpReleaseGrace;

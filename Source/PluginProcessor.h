@@ -30,7 +30,7 @@ public:
     bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return true; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return 2.0; }   // que el DAW siga procesando un rato despues de la ultima nota
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }

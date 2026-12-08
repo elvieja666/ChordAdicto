@@ -537,8 +537,8 @@ int main()
             const auto t0 = clock + 77;
             auto o2 = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
                                      { t0 + 6000 * 5 + 2500, juce::MidiMessage::noteOff (1, 48) } }, 110, clock);
-            // se suelta a mitad del paso 6: sigue media negra mas (pasos 7 y 8) y se apaga solo
-            check (countOns (o2) == 8 && countOffs (o2) == 8 && o2.front().t == t0, "Arp parado: arranca al tocar, sigue media negra y no cuelga");
+            // transporte parado: se corta al soltar (a mitad del paso 6)
+            check (countOns (o2) == 6 && countOffs (o2) == 6 && o2.front().t == t0, "Arp parado: arranca al tocar y se corta al soltar");
         }
 
         // Loop: el transporte vuelve al compas 1 con la tecla apretada
@@ -749,6 +749,29 @@ int main()
         }
         setParam (p, "rhy1", chord::Arpegio);
         p.clearProgression();
+    }
+
+    // 11e) Soltar: parado se corta en el mismo bloque (el DAW puede no pedir mas bloques); andando, media negra mas
+    {
+        setParam (p, "rhy1", chord::Arpegio); setParam (p, "arpLatch", 0.0f); setParam (p, "arpRate", 2);
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } });
+        for (int playing = 0; playing < 2; ++playing)
+        {
+            ph.playing = playing == 1; ph.ppq = 0.0;
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 5, clock);
+            const auto relT = clock + 7;
+            auto rel = run (p, &ph, { { relT, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);   // solo el bloque del soltar
+            out.insert (out.end(), rel.begin(), rel.end());
+            if (playing == 0)
+                check (countOns (out) == countOffs (out), "Soltar con el transporte parado: todo se apaga en el mismo bloque");
+            auto more = run (p, &ph, {}, 60, clock);
+            out.insert (out.end(), more.begin(), more.end());
+            juce::int64 lastOn = -1; for (auto& e : out) if (e.m.isNoteOn()) lastOn = e.t;
+            if (playing == 1)
+                check (lastOn > relT && lastOn - relT < 12000 && countOns (out) == countOffs (out),
+                       "Soltar con el transporte andando: sigue media negra y se apaga solo");
+            ph.playing = false; run (p, &ph, {}, 5, clock);
+        }
     }
 
     // 12) Arrastrar un pad: un compas de ese acorde
