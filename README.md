@@ -23,7 +23,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **V mayor** | En Menor o Dórica, el v pasa a ser mayor (Em → E, Em7 → E7) y el resto de los acordes no cambia. Sirve para Am – C – G – E, donde hace falta el G del VII y el E mayor a la vez. El arpegio sobre el V también usa la sensible (G#). |
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
 | Pads | **Color** (combo de arriba) | Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, para ese acorde. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
-| | **Registro** (tercer renglón) | *Normal*: posición fundamental, en orden del i al VII. *Normal ↑ / ↓*: lo mismo, una octava arriba o abajo. *Voice leading*: la inversión más cercana al i (siempre la misma). El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
+| | **Registro** (tercer renglón) | *Normal*: posición fundamental, en orden del i al VII. *Normal ↑ / ↓*: lo mismo, una octava arriba o abajo. *Voice leading*: la inversión más cercana al i (siempre la misma); *Voice leading ↑ / ↓*: lo mismo, una octava arriba o abajo. El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
 | | **Ritmo** (combo de abajo) | *Sostenido*, *Strum*, *Stab* o *Arpegio*, para cada acorde por separado. |
 | Acordes (izquierda) | **Cambiar todos: color** | Cambia el color de los 7 pads a la vez. Después podés cambiar cada uno abajo de su pad; si quedan distintos, dice *Mezcla*. |
 | | **Cambiar todos: ritmo** | Lo mismo para el ritmo: Sostenido, Strum, Stab o Arpegio en los 7 pads de una vez. |
@@ -71,6 +71,7 @@ Colores de los pads: verde = sostenido, naranja = strum, rosa = stab, violeta = 
 - **Grabar**: cada acorde que tocás, con el teclado o en los pads, se escribe en el casillero marcado y pasa al siguiente.
 - Click en un casillero para marcarlo; click derecho lo vacía. **Limpiar** borra todo.
 - **Tocar con el proyecto**: con Logic en play, el plugin toca la progresión solo, un acorde por compás, con el ritmo de cada acorde.
+- Cada casillero **guarda la info del acorde al grabarlo**: color, ritmo y registro (se ve abajo del nombre, por ejemplo *Tríada · Arpegio · VL ↓*). Si después cambiás el pad, la progresión sigue sonando igual, también al arrastrarla a la pista.
 - **Arrastrá la franja** a la pista para crear una región MIDI, o usá **Guardar .mid**.
 
 El .mid no lleva tempo, así que toma el tempo del proyecto. El strum se calcula con el tempo actual.

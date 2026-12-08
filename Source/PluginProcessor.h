@@ -57,6 +57,13 @@ public:
 
     // Progresion: un acorde por compas, -1 = vacio
     std::array<std::atomic<int>, maxSlots> slots;
+    // Cada casillero guarda tambien como estaba el pad al grabarlo (color | ritmo<<4 | registro<<8; -1 = el del pad)
+    std::array<std::atomic<int>, maxSlots> slotStyle;
+    struct SlotInfo { int degree = -1, colour = 0, rhythm = 0, placement = 0; };
+    SlotInfo slotInfo (int slot) const;
+    void setSlot (int slot, int degree);           // con el color, ritmo y registro actuales de ese pad
+    juce::String slotChordName (int slot) const;
+    juce::String slotDetails (int slot) const;     // "Triada · Arpegio · Voice leading"
     std::atomic<int>  cursorSlot { 0 };      // casillero donde se escribe el proximo acorde
     std::atomic<bool> recording  { false };  // "Grabar": cada acorde que tocas se escribe en la progresion
     void clearProgression();
@@ -90,7 +97,8 @@ private:
         int key = 9, scale = chord::Menor, triggerBase = 48;
         bool majorV = false;
         bool thru = true;
-        std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal, Normal ↑, Normal ↓, Voice leading
+        std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal, Normal ↑, Normal ↓, Voice leading, VL ↑, VL ↓
+        int homeColour = 0;   // color del i (referencia del voice leading)
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
         bool strumDown = false;
@@ -104,6 +112,8 @@ private:
         bool arpLatch = false;
     };
     Settings readSettings() const;
+    SlotInfo slotInfoWith (const Settings&, int slot) const;
+    static Settings withSlot (Settings, const SlotInfo&);   // los ajustes del pad reemplazados por los del casillero
     void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev) const;
     std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;   // voicing segun el renglon Registro del pad
 
@@ -119,7 +129,7 @@ private:
     struct ActiveChord
     {
         bool used = false;
-        int id = 0, channel = 1, degree = 0, rhythm = 0, velocity = 100;
+        int id = 0, channel = 1, degree = 0, rhythm = 0, velocity = 100, colour = 0, placement = 0;
         int numNotes = 0;
         std::array<int, maxNotes> notes {};
         std::array<bool, maxNotes> sounded {};
@@ -157,7 +167,7 @@ private:
     void scheduleStabs (const Settings&, const BlockTiming&);
     void scheduleArps (const Settings&, const BlockTiming&);
     void queueArpStep (ActiveChord&, const Settings&, long long k, double stepStartPpq);
-    int  arpHits (const Settings&, int degree, const std::vector<int>& chordNotes, long long k, chord::arp::Hit* out, int maxOut) const;
+    int  arpHits (const Settings&, int degree, int colour, int placement, const std::vector<int>& chordNotes, long long k, chord::arp::Hit* out, int maxOut) const;
     void arpNotesOff (ActiveChord&, int pos);
     void emitNote (int pos, bool on, int channel, int note, int velocity);
     void updateDegreeMask();

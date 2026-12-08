@@ -266,6 +266,62 @@ int main()
         check (same, "Estado: la progresion se recupera");
     }
 
+    // 9b) Cada casillero guarda su color, ritmo y registro
+    {
+        auto midNotes = [&p] ()
+        {
+            const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chordadicto_slot.mid");
+            std::vector<int> v;
+            if (! p.exportMidi (f)) return v;
+            juce::MidiFile mf; juce::FileInputStream fin (f); mf.readFrom (fin);
+            for (auto* e : *mf.getTrack (0)) if (e->message.isNoteOn()) v.push_back (e->message.getNoteNumber());
+            return v;
+        };
+        p.clearProgression();
+        setParam (p, "rhy3", chord::Sostenido);
+        setParam (p, "chordCol3", chord::Septima);
+        setParam (p, "place3", 3);          // Voice leading
+        p.setSlot (0, 2);
+        const auto vl = midNotes();
+        const auto name = p.slotChordName (0);
+        std::printf ("      casillero: %s  [%s]\n", name.toRawUTF8(), p.slotDetails (0).toRawUTF8());
+
+        setParam (p, "place3", 5);          // Voice leading ↓
+        p.setSlot (0, 2);
+        const auto vlDown = midNotes();
+        bool octave = vl.size() == vlDown.size() && ! vl.empty();
+        for (size_t i = 0; octave && i < vl.size(); ++i) octave = vlDown[i] == vl[i] - 12;
+        check (octave, "Voice leading \xe2\x86\x93 = Voice leading una octava abajo");
+
+        // cambiar el pad despues de grabar no cambia el casillero
+        setParam (p, "place3", 0); setParam (p, "chordCol3", chord::Triada); setParam (p, "rhy3", chord::Arpegio);
+        check (midNotes() == vlDown, "El casillero conserva su info aunque cambies el pad");
+        check (p.slotChordName (0) == name, "El casillero conserva su color (nombre)");
+        const auto si = p.slotInfo (0);
+        check (si.colour == chord::Septima && si.rhythm == chord::Sostenido && si.placement == 5, "slotInfo guarda color, ritmo y registro");
+
+        // estado
+        juce::MemoryBlock mb; p.getStateInformation (mb);
+        ChordAdictoProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
+        const auto qi = q.slotInfo (0);
+        check (qi.degree == 2 && qi.colour == chord::Septima && qi.placement == 5, "Estado: la info del casillero se recupera");
+
+        // tocado con el proyecto: suenan las mismas notas que en el .mid
+        setParam (p, "progLen", 0.0f);
+        setParam (p, "progPlay", 1.0f);
+        ph.playing = true; ph.ppq = 0.0;
+        auto out = run (p, &ph, {}, 150, clock);
+        ph.playing = false; run (p, &ph, {}, 2, clock);
+        setParam (p, "progPlay", 0.0f);
+        std::vector<int> played;
+        for (auto& e : out) if (e.m.isNoteOn()) played.push_back (e.m.getNoteNumber());
+        std::sort (played.begin(), played.end());
+        auto expect = vlDown; std::sort (expect.begin(), expect.end());
+        check (played == expect, "Progresion tocada = casillero guardado");
+        p.clearProgression();
+        setParam (p, "rhy3", chord::Sostenido);
+    }
+
     // 11) Arpegiador por pasos
     {
         auto notesOn = [] (const std::vector<Ev>& ev)

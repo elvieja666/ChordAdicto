@@ -395,7 +395,8 @@ void ProgressionStrip::paint (juce::Graphics& g)
     for (int i = 0; i < len; ++i)
     {
         auto r = juce::Rectangle<float> (area.getX() + w * (float) i, area.getY(), w, area.getHeight()).reduced (3.0f);
-        const int deg = proc.slots[(size_t) i].load();
+        const auto si = proc.slotInfo (i);
+        const int deg = si.degree;
 
         const bool isPlaying = i == playing;
         g.setColour (isPlaying ? accent.withAlpha (0.30f) : panel2);
@@ -403,17 +404,22 @@ void ProgressionStrip::paint (juce::Graphics& g)
 
         if (deg >= 0)
         {
-            const auto rc = rhythmColour (proc.rhythmFor (deg));
+            const auto rc = rhythmColour (si.rhythm);
             g.setColour (rc.withAlpha (0.9f));
             g.fillRoundedRectangle (r.withHeight (4.0f), 2.0f);
 
+            auto inner = r.reduced (4.0f);
+            auto details = inner.removeFromBottom (14.0f);
+            auto roman = inner.removeFromBottom (13.0f);
             g.setColour (text);
             g.setFont (juce::FontOptions (r.getWidth() < 90.0f ? 15.0f : 19.0f, juce::Font::bold));
-            g.drawFittedText (proc.chordNameFor (deg), r.reduced (4.0f).withTrimmedBottom (14.0f).toNearestInt(),
-                              juce::Justification::centred, 1);
+            g.drawFittedText (proc.slotChordName (i), inner.withTrimmedTop (8.0f).toNearestInt(), juce::Justification::centred, 1);
             g.setColour (dim);
             g.setFont (juce::FontOptions (11.0f));
-            g.drawText (proc.romanFor (deg), r.reduced (4.0f).removeFromBottom (14.0f), juce::Justification::centred);
+            g.drawText (proc.romanFor (deg), roman, juce::Justification::centred);
+            g.setColour (rc.interpolatedWith (text, 0.35f));
+            g.setFont (juce::FontOptions (r.getWidth() < 110.0f ? 9.0f : 10.5f));
+            g.drawFittedText (proc.slotDetails (i), details.toNearestInt(), juce::Justification::centred, 1, 0.8f);
         }
         else
         {
@@ -471,7 +477,7 @@ void ProgressionStrip::mouseUp (const juce::MouseEvent& e)
     if (i < 0) return;
 
     if (e.mods.isPopupMenu())
-        proc.slots[(size_t) i] = -1;
+        proc.setSlot (i, -1);
     else
         proc.cursorSlot = i;
 
@@ -554,7 +560,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         allPlacements.addItemList (pp->choices, 1);
     allPlacements.setTextWhenNothingSelected ("Mezcla");
     allPlacements.setJustificationType (juce::Justification::centred);
-    allPlacements.setTooltip (juce::CharPointer_UTF8 ("D\xc3\xb3nde suena cada acorde: Normal (en orden del i al VII), una octava arriba o abajo, o Voice leading (la inversi\xc3\xb3n m\xc3\xa1s cercana al i). El arpegio de ese acorde tambi\xc3\xa9n lo sigue."));
+    allPlacements.setTooltip (juce::CharPointer_UTF8 ("D\xc3\xb3nde suena cada acorde: Normal (en orden del i al VII) o Voice leading (la inversi\xc3\xb3n m\xc3\xa1s cercana al i), cada uno tambi\xc3\xa9n una octava arriba o abajo. Lo que grab\xc3\xa1s en la progresi\xc3\xb3n guarda esta info. El arpegio de ese acorde tambi\xc3\xa9n lo sigue."));
     allPlacements.onChange = [this] { if (allPlacements.getSelectedId() > 0) setAll ("place", allPlacements.getSelectedId() - 1); };
     addAndMakeVisible (allPlacements);
 
