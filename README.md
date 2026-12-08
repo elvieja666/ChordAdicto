@@ -40,7 +40,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 
 ### Arpegio (por renglones, tipo Spire / Electrax)
 
-Cualquier pad puede ir en **Arpegio**. El arpegiador tiene **hasta 32 pasos** (columnas) y cuatro renglones:
+Cualquier pad puede ir en **Arpegio**. El arpegiador tiene **hasta 16 pasos** (columnas) y cuatro renglones:
 
 | Renglón | Qué es | Cómo se edita |
 |---|---|---|

@@ -104,7 +104,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     StringArray arpRates;
     for (auto& rt : chord::arp::rates()) arpRates.add (rt.first);
     choice ("arpRate",    "Arp velocidad", arpRates, 2);
-    l.add (std::make_unique<AudioParameterInt> (ParameterID { "arpSteps", 1 }, "Arp pasos", 1, chord::arp::maxSteps, 32));
+    l.add (std::make_unique<AudioParameterInt> (ParameterID { "arpSteps", 1 }, "Arp pasos", 1, chord::arp::maxSteps, 16));
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "arpOctaves", 1 }, "Arp octavas", 1, 4, 1));
     choice ("arpReg",     "Arp registro", namesOf (3, chord::arp::registerName), 1);
     toggle ("arpLatch",   "Arp latch", false);
@@ -487,7 +487,8 @@ std::vector<int> ChordAdictoProcessor::blackKeyNotes (const Settings& s, int not
     if (s.blackKeys == BlackPentatonic)
     {
         static const int major[5] = { 0, 2, 4, 7, 9 }, minor[5] = { 0, 3, 5, 7, 10 };
-        add (octaveC + s.key + (s.scale == chord::Mayor ? major : minor)[idx]);
+        const int* penta = s.scale == chord::Mayor ? major : minor;
+        add (octaveC + s.key + penta[idx]);
     }
     else if (s.blackKeys == BlackBass)   // Fund, 3ra, 5ta, 7ma y 8va del ultimo acorde tocado
     {
@@ -498,7 +499,8 @@ std::vector<int> ChordAdictoProcessor::blackKeyNotes (const Settings& s, int not
     }
     else if (s.blackKeys == BlackBorrowed)
     {
-        const auto& b = (s.scale == chord::Mayor ? borrowedMajor : borrowedMinor)[idx];
+        const Borrowed* table = s.scale == chord::Mayor ? borrowedMajor : borrowedMinor;
+        const auto& b = table[idx];
         chord::Chord ch;
         ch.rootPc = (s.key + b.offset) % 12;
         ch.intervals = { 0, b.minor ? 3 : 4, 7 };

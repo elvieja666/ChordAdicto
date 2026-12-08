@@ -42,7 +42,8 @@ inline const char* pcName (int pc, bool flats = false)
 {
     static const char* sharps[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     static const char* bemol[]  = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
-    return (flats ? bemol : sharps)[((pc % 12) + 12) % 12];
+    const char* const* names = flats ? bemol : sharps;
+    return names[((pc % 12) + 12) % 12];
 }
 
 // La escala se escribe con bemoles si su tonalidad mayor relativa es F, Bb, Eb, Ab o Db
@@ -754,7 +755,7 @@ namespace arp
     //  de dos octavas abajo a dos octavas arriba de la fundamental del grado.
     //  Cada celda guarda el largo de la nota que empieza ahi (en cuartos de paso), 0 = nada.
     // =======================================================================
-    constexpr int maxSteps = 32;
+    constexpr int maxSteps = 16;
     constexpr int rollMinTone = -14, rollMaxTone = 14;   // en pasos de escala
 
     inline int toneOctave (int tone) { return tone >= 0 ? tone / 7 : -((-tone + 6) / 7); }

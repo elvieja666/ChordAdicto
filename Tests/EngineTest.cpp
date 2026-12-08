@@ -302,11 +302,11 @@ int main()
         // Por defecto: 16 pasos en la fundamental
         Roll g {};
         const int F = toneRow (0);
-        assert (defaultRoll (g) == 16 && g[0][(size_t) F] == 4 && g[15][(size_t) F] == 4 && g[16][(size_t) F] == 0);
+        assert (defaultRoll (g) == 16 && g[0][(size_t) F] == 4 && g[15][(size_t) F] == 4);
 
         // Texto <-> piano roll
         Roll r {};
-        r[0][(size_t) toneRow (0)] = 4; r[0][(size_t) toneRow (4)] = 4; r[3][(size_t) toneRow (-14)] = 8; r[31][(size_t) toneRow (13)] = 128;
+        r[0][(size_t) toneRow (0)] = 4; r[0][(size_t) toneRow (4)] = 4; r[3][(size_t) toneRow (-14)] = 8; r[15][(size_t) toneRow (13)] = (uint8_t) maxLen4;
         assert (rollFromString (rollToString (r)) == r);
         assert (rollFromString ("") == Roll {});
 
@@ -368,13 +368,13 @@ int main()
     {
         using namespace arp;
         Lanes l {};
-        assert (defaultLanes (l) == 16 && l[0].on && l[0].note == 0 && l[15].on && ! l[16].on);
+        assert (defaultLanes (l) == 16 && maxSteps == 16 && l[0].on && l[0].note == 0 && l[15].on);
         assert ((colourNotes (Triada) == std::vector<int> { 0, 2, 4 }));
         assert ((colourNotes (Novena) == std::vector<int> { 0, 1, 2, 4, 6 }));
         assert ((colourNotes (Sus4) == std::vector<int> { 0, 3, 4 }));
 
         // texto ida y vuelta
-        l[3] = { true, 6, -2, lenLegato }; l[20] = { true, 3, 2, 1 };
+        l[3] = { true, 6, -2, lenLegato }; l[10] = { true, 3, 2, 1 };
         assert (lanesFromString (lanesToString (l)) == l);
 
         auto arriba = [&l] { defaultLanes (l); for (int i = 0; i < 4; ++i) l[(size_t) i] = { true, i == 3 ? 0 : i * 2, i == 3 ? 1 : 0, 4 }; };
