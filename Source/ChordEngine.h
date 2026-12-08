@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 #include <string>
@@ -717,153 +718,118 @@ namespace arp
     }
 
     // =======================================================================
-    //  Arpegiador por pasos (grilla de hasta 32 pasos)
+    //  Arpegiador: piano roll de hasta 32 pasos
+    //  Filas = notas que usa algun color (Fund, 9na/2da, 3ra, 11na/4ta, 5ta, 7ma),
+    //  de dos octavas abajo a dos octavas arriba de la fundamental del grado.
+    //  Cada celda guarda el largo de la nota que empieza ahi (en cuartos de paso), 0 = nada.
     // =======================================================================
     constexpr int maxSteps = 32;
+    constexpr int rollMinTone = -14, rollMaxTone = 14;   // en pasos de escala
 
-    enum Modifier { ModNone = 0, ModOctUp, ModTwoOctUp, ModOctDown, ModChord, ModLowest, ModHighest,
-                    ModDiv2, ModDiv3, ModDiv4, numModifiers };
+    inline int toneOctave (int tone) { return tone >= 0 ? tone / 7 : -((-tone + 6) / 7); }
+    inline int toneDegree (int tone) { return tone - 7 * toneOctave (tone); }   // 0..6
 
-    inline const char* modifierName (int m)
+    // La 6ta no la usa ningun color: no tiene fila
+    inline const std::vector<int>& rollTones()   // de abajo hacia arriba
     {
-        static const char* n[] = { "Ninguno", "+1 octava", "+2 octavas", "-1 octava", "Acorde",
-                                   "Solo grave", "Solo aguda", "Dividir x2", "Dividir x3", "Dividir x4" };
-        return n[std::clamp (m, 0, (int) numModifiers - 1)];
-    }
-    inline const char* modifierShort (int m)
-    {
-        static const char* n[] = { "", "+8", "+16", "-8", "Ac", "Gr", "Ag", "x2", "x3", "x4" };
-        return n[std::clamp (m, 0, (int) numModifiers - 1)];
-    }
-
-    struct Step
-    {
-        bool on   = true;
-        int  tone = 0;     // pasos de escala desde la fundamental grave (-7 = una octava abajo .. 13)
-        int  len4 = 4;     // largo en cuartos de paso: 1 = 25%, 4 = 100% (ligado), 8 = dos pasos ...
-        int  mod  = ModNone;
-    };
-
-    constexpr int minTone = -7;   // una octava abajo
-    constexpr int maxTone = 13;   // una octava arriba
-
-    // El bit 31 marca el formato nuevo (tono con signo); sin el, es el formato anterior (tono 0..127)
-    inline uint32_t pack (const Step& st)
-    {
-        return (uint32_t) (st.on ? 1 : 0)
-             | ((uint32_t) std::clamp (st.tone + 32, 0, 127) << 1)
-             | ((uint32_t) std::clamp (st.len4, 1, 16) << 8)
-             | ((uint32_t) std::clamp (st.mod, 0, 15) << 13)
-             | 0x80000000u;
-    }
-    inline Step unpack (uint32_t v)
-    {
-        Step st;
-        st.on   = (v & 1u) != 0;
-        st.tone = (int) ((v >> 1) & 127u) - ((v & 0x80000000u) != 0 ? 32 : 0);
-        st.len4 = std::clamp ((int) ((v >> 8) & 31u), 1, 16);
-        st.mod  = std::clamp ((int) ((v >> 13) & 15u), 0, (int) numModifiers - 1);
-        return st;
-    }
-
-    // Nombre de un tono: el intervalo del acorde (Fund, 3ra, 5ta, 7ma, 9na, 11na ...)
-    // y una flecha si esta una octava arriba (↑) o abajo (↓). UTF-8.
-    inline std::string toneName (int tone, int colour = Triada)
-    {
-        const int oct = tone >= 0 ? tone / 7 : -((-tone + 6) / 7);
-        const int deg = tone - 7 * oct;
-
-        std::string name;
-        switch (deg)
+        static const std::vector<int> t = []
         {
-            case 0: name = "Fund"; break;
-            case 1: name = colour == Sus2 ? "2da" : "9na"; break;
-            case 2: name = colour == Sus2 ? "2da" : colour == Sus4 ? "4ta" : colour == Power ? "5ta" : "3ra"; break;
-            case 3: name = colour == Sus4 ? "4ta" : "11na"; break;
-            case 4: name = "5ta"; break;
-            case 5: name = "6ta"; break;
-            default: name = "7ma"; break;
-        }
-
-        const char* up = "\xe2\x86\x91";
-        const char* down = "\xe2\x86\x93";
-        if (oct < 0)      for (int i = 0; i < -oct; ++i) name += (i == 0 ? std::string (" ") : std::string()) + down;
-        else if (oct > 0) for (int i = 0; i < oct; ++i)  name += (i == 0 ? std::string (" ") : std::string()) + up;
-        return name;
+            std::vector<int> v;
+            for (int x = rollMinTone; x <= rollMaxTone; ++x) if (toneDegree (x) != 5) v.push_back (x);
+            return v;
+        }();
+        return t;
+    }
+    inline int numRows() { return (int) rollTones().size(); }   // 25
+    constexpr int maxRows = 25;
+    inline int rowTone (int row) { return rollTones()[(size_t) std::clamp (row, 0, numRows() - 1)]; }
+    inline int toneRow (int tone)
+    {
+        const auto& t = rollTones();
+        for (int i = 0; i < (int) t.size(); ++i) if (t[(size_t) i] == tone) return i;
+        return -1;
     }
 
-    // ---- Notas que pertenecen al acorde segun su color ----------------------
-    // (en pasos de escala sobre la fundamental, sin octava; los sus/Power usan la
-    //  posicion de la 3ra, que el motor reemplaza por la 2da, la 4ta o la 5ta)
-    inline bool toneInChord (int tone, int colour)
+    // Que notas tiene cada color (tal cual: en sus2 suena la 2da y no la 3ra)
+    inline bool toneInColour (int tone, int colour)
     {
-        const int d = ((tone % 7) + 7) % 7;
+        const int d = toneDegree (tone);
         switch (colour)
         {
             case Septima: return d == 0 || d == 2 || d == 4 || d == 6;
             case Add9:    return d == 0 || d == 1 || d == 2 || d == 4;
+            case Sus2:    return d == 0 || d == 1 || d == 4;
+            case Sus4:    return d == 0 || d == 3 || d == 4;
             case Novena:  return d == 0 || d == 1 || d == 2 || d == 4 || d == 6;
-            case Add11:   return d == 0 || d == 2 || d == 3 || d == 4;
             case Power:   return d == 0 || d == 4;
-            case Sus2: case Sus4:
+            case Add11:   return d == 0 || d == 2 || d == 3 || d == 4;
             case Triada:
             default:      return d == 0 || d == 2 || d == 4;
         }
     }
 
-    // Notas del acorde de una octava abajo a una octava arriba
-    inline std::vector<int> chordTones (int colour, int minT = minTone, int maxT = maxTone)
+    // Nombre de una fila: el intervalo y una flecha por octava (↑ arriba, ↓ abajo). UTF-8.
+    inline std::string toneName (int tone, int colour = Triada)
     {
-        std::vector<int> t;
-        for (int i = minT; i <= maxT; ++i) if (toneInChord (i, colour)) t.push_back (i);
-        return t;
-    }
-
-    // La nota del acorde mas cercana (en pasos de escala). Si empata, la de abajo.
-    // El arp solo toca notas del acorde: lo que no pertenece se lleva a la mas cercana.
-    inline int snapToChord (int tone, int colour)
-    {
-        if (toneInChord (tone, colour)) return tone;
-        for (int d = 1; d <= 7; ++d)
+        const int oct = toneOctave (tone);
+        std::string name;
+        switch (toneDegree (tone))
         {
-            if (toneInChord (tone - d, colour)) return tone - d;
-            if (toneInChord (tone + d, colour)) return tone + d;
+            case 0: name = "Fund"; break;
+            case 1: name = colour == Sus2 ? "2da" : "9na"; break;
+            case 2: name = "3ra"; break;
+            case 3: name = colour == Sus4 ? "4ta" : "11na"; break;
+            case 4: name = "5ta"; break;
+            case 5: name = "6ta"; break;
+            default: name = "7ma"; break;
         }
-        return tone;
+        const char* up = "\xe2\x86\x91";
+        const char* down = "\xe2\x86\x93";
+        if (oct != 0) name += " ";
+        for (int i = 0; i < std::abs (oct); ++i) name += oct > 0 ? up : down;
+        return name;
     }
 
-    // Mueve 'tone' 'delta' lugares dentro de las notas del acorde
-    inline int stepChordTone (int tone, int delta, int colour)
-    {
-        const auto t = chordTones (colour);
-        int idx = 0;
-        while (idx + 1 < (int) t.size() && t[(size_t) idx] < tone) ++idx;   // la mas cercana de arriba (o igual)
-        return t[(size_t) std::clamp (idx + delta, 0, (int) t.size() - 1)];
-    }
+    // [paso][fila] = largo en cuartos de paso (4 = un paso entero), 0 = sin nota
+    using Roll = std::array<std::array<uint8_t, maxRows>, maxSteps>;
+    constexpr int maxLen4 = 4 * maxSteps;
 
-    // ---- Grilla por defecto: 16 pasos, todos en la fundamental --------------
-    inline int defaultGrid (std::array<Step, maxSteps>& g)
+    inline int defaultRoll (Roll& r)   // 16 pasos en la fundamental
     {
-        for (int i = 0; i < maxSteps; ++i)
-            g[(size_t) i] = Step { i < 16, 0, 4, ModNone };
+        for (auto& col : r) col.fill (0);
+        const int f = toneRow (0);
+        for (int i = 0; i < 16; ++i) r[(size_t) i][(size_t) f] = 4;
         return 16;
     }
 
-    // ---- Funciones sobre la grilla (como las de Omnisphere) -----------------
+    // Recorta las notas que se pisan dentro de una misma fila (la de antes termina donde empieza la otra)
+    inline void fixOverlaps (Roll& r, int len)
+    {
+        len = std::clamp (len, 1, maxSteps);
+        for (int row = 0; row < numRows(); ++row)
+            for (int i = 0; i < len; ++i)
+                if (int l = r[(size_t) i][(size_t) row])
+                    for (int j = i + 1; j < len && j * 4 < i * 4 + l; ++j)
+                        if (r[(size_t) j][(size_t) row]) { r[(size_t) i][(size_t) row] = (uint8_t) ((j - i) * 4); break; }
+    }
+
+    // ---- Funciones sobre el piano roll -------------------------------------
     enum Function { FnDuplicate = 0, FnMirror, FnRotateLeft, FnRotateRight, FnReverse, FnShuffle,
-                    FnAllLegato, FnAllShort, FnInit, numFunctions };
+                    FnAllLegato, FnAllShort, FnOctaveUp, FnOctaveDown, FnInit, FnClear, numFunctions };
 
     inline const char* functionName (int f)
     {
         static const char* n[] = { "Duplicar", "Duplicar en espejo", "Rotar a la izquierda", "Rotar a la derecha",
-                                   "Invertir el orden", "Mezclar", "Todos ligados", "Todos cortos", "Reiniciar" };
+                                   "Invertir el orden", "Mezclar", "Todos ligados", "Todos cortos",
+                                   "Todo una octava arriba", "Todo una octava abajo", "Reiniciar", "Borrar todo" };
         return n[std::clamp (f, 0, (int) numFunctions - 1)];
     }
 
     // Aplica la funcion a los primeros 'len' pasos. Devuelve el largo nuevo.
-    inline int apply (int fn, std::array<Step, maxSteps>& g, int len, unsigned seed = 1)
+    inline int apply (int fn, Roll& g, int len, unsigned seed = 1)
     {
         len = std::clamp (len, 1, maxSteps);
+        const int rows = numRows();
         switch (fn)
         {
             case FnDuplicate:
@@ -876,11 +842,12 @@ namespace arp
             {
                 const int n = std::min (len * 2, maxSteps);
                 for (int i = len; i < n; ++i) g[(size_t) i] = g[(size_t) (2 * len - 1 - i)];
+                fixOverlaps (g, n);
                 return n;
             }
-            case FnRotateLeft:  std::rotate (g.begin(), g.begin() + 1, g.begin() + len);        return len;
-            case FnRotateRight: std::rotate (g.begin(), g.begin() + len - 1, g.begin() + len);  return len;
-            case FnReverse:     std::reverse (g.begin(), g.begin() + len);                      return len;
+            case FnRotateLeft:  std::rotate (g.begin(), g.begin() + 1, g.begin() + len);       fixOverlaps (g, len); return len;
+            case FnRotateRight: std::rotate (g.begin(), g.begin() + len - 1, g.begin() + len); fixOverlaps (g, len); return len;
+            case FnReverse:     std::reverse (g.begin(), g.begin() + len);                     fixOverlaps (g, len); return len;
             case FnShuffle:
             {
                 unsigned x = seed ? seed : 1u;
@@ -889,14 +856,121 @@ namespace arp
                     x = x * 1664525u + 1013904223u;
                     std::swap (g[(size_t) i], g[(size_t) ((x >> 16) % (unsigned) (i + 1))]);
                 }
+                fixOverlaps (g, len);
                 return len;
             }
-            case FnAllLegato: for (int i = 0; i < len; ++i) g[(size_t) i].len4 = 4; return len;
-            case FnAllShort:  for (int i = 0; i < len; ++i) g[(size_t) i].len4 = 2; return len;
+            case FnAllLegato:   // cada nota dura hasta que empieza la siguiente (en cualquier fila)
+                for (int i = 0; i < len; ++i)
+                {
+                    int next = i + 1;
+                    while (next < len && std::all_of (g[(size_t) next].begin(), g[(size_t) next].begin() + rows,
+                                                      [] (uint8_t v) { return v == 0; })) ++next;
+                    for (int r = 0; r < rows; ++r)
+                        if (g[(size_t) i][(size_t) r]) g[(size_t) i][(size_t) r] = (uint8_t) ((next - i) * 4);
+                }
+                return len;
+            case FnAllShort:
+                for (int i = 0; i < len; ++i)
+                    for (int r = 0; r < rows; ++r)
+                        if (g[(size_t) i][(size_t) r]) g[(size_t) i][(size_t) r] = 2;
+                return len;
+            case FnOctaveUp: case FnOctaveDown:
+            {
+                const int d = fn == FnOctaveUp ? 7 : -7;
+                Roll out {};
+                for (int i = 0; i < maxSteps; ++i)
+                    for (int r = 0; r < rows; ++r)
+                        if (int l = g[(size_t) i][(size_t) r])
+                        {
+                            const int to = toneRow (rowTone (r) + d);
+                            if (to < 0) return len;   // algo se iria de rango: no se mueve nada
+                            out[(size_t) i][(size_t) to] = (uint8_t) l;
+                        }
+                g = out;
+                return len;
+            }
+            case FnClear:
+                for (auto& col : g) col.fill (0);
+                return len;
             case FnInit:
             default:
-                return defaultGrid (g);
+                return defaultRoll (g);
         }
+    }
+
+    // ---- Formato anterior (un tono por paso) -> piano roll -----------------
+    struct LegacyStep { bool on = true; int tone = 0, len4 = 4, mod = 0; };
+    enum LegacyModifier { ModNone = 0, ModOctUp, ModTwoOctUp, ModOctDown, ModChord, ModLowest, ModHighest };
+
+    inline LegacyStep unpackLegacy (uint32_t v)
+    {
+        LegacyStep st;
+        st.on   = (v & 1u) != 0;
+        st.tone = (int) ((v >> 1) & 127u) - ((v & 0x80000000u) != 0 ? 32 : 0);
+        st.len4 = std::clamp ((int) ((v >> 8) & 31u), 1, 16);
+        st.mod  = (int) ((v >> 13) & 15u);
+        return st;
+    }
+
+    inline Roll rollFromLegacy (const std::vector<uint32_t>& packed)
+    {
+        Roll r {};
+        auto put = [&r] (int step, int tone, int len4)
+        {
+            if (toneDegree (tone) == 5) tone -= 1;          // la 6ta no existe: la 5ta
+            const int row = toneRow (std::clamp (tone, rollMinTone, rollMaxTone));
+            if (row >= 0) r[(size_t) step][(size_t) row] = (uint8_t) std::clamp (len4, 1, maxLen4);
+        };
+        for (int i = 0; i < (int) packed.size() && i < maxSteps; ++i)
+        {
+            const auto st = unpackLegacy (packed[(size_t) i]);
+            if (! st.on) continue;
+            switch (st.mod)
+            {
+                case ModOctUp:    put (i, st.tone + 7, st.len4);  break;
+                case ModTwoOctUp: put (i, st.tone + 14, st.len4); break;
+                case ModOctDown:  put (i, st.tone - 7, st.len4);  break;
+                case ModChord:    for (int t : { 0, 2, 4 }) put (i, t, st.len4); break;
+                case ModLowest:   put (i, 0, st.len4); break;
+                case ModHighest:  put (i, 4, st.len4); break;
+                default:          put (i, st.tone, st.len4); break;   // Dividir: una sola nota
+            }
+        }
+        return r;
+    }
+
+    // Texto <-> piano roll ("paso:fila:largo,...") para el estado y los presets
+    inline std::string rollToString (const Roll& r)
+    {
+        std::string out;
+        for (int i = 0; i < maxSteps; ++i)
+            for (int row = 0; row < numRows(); ++row)
+                if (int l = r[(size_t) i][(size_t) row])
+                {
+                    if (! out.empty()) out += ",";
+                    out += std::to_string (i) + ":" + std::to_string (rowTone (row)) + ":" + std::to_string (l);
+                }
+        return out;
+    }
+
+    inline Roll rollFromString (const std::string& s)
+    {
+        Roll r {};
+        size_t pos = 0;
+        while (pos < s.size())
+        {
+            size_t end = s.find (',', pos);
+            if (end == std::string::npos) end = s.size();
+            int step = 0, tone = 0, len = 0;
+            if (std::sscanf (s.substr (pos, end - pos).c_str(), "%d:%d:%d", &step, &tone, &len) == 3)
+            {
+                const int row = toneRow (tone);
+                if (row >= 0 && step >= 0 && step < maxSteps && len > 0)
+                    r[(size_t) step][(size_t) row] = (uint8_t) std::clamp (len, 1, maxLen4);
+            }
+            pos = end + 1;
+        }
+        return r;
     }
 
     // Velocidades del arpegiador (en negras por paso)
@@ -908,40 +982,7 @@ namespace arp
         return r;
     }
 
-    // Lo que suena en un paso: hasta 8 notas, cada una con inicio y duracion (en negras, relativo al paso)
     struct Hit { int note; double start; double dur; };
-
-    inline int hitsFor (const Step& st, int basePitch, const std::vector<int>& chordNotes,
-                        double stepBeats, Hit* out, int maxOut)
-    {
-        if (! st.on || maxOut <= 0) return 0;
-        const double dur = stepBeats * st.len4 / 4.0;
-        int n = 0;
-        auto add = [&] (int note, double start, double d)
-        {
-            if (n < maxOut && note >= 0 && note <= 127) out[n++] = { note, start, d };
-        };
-
-        switch (st.mod)
-        {
-            case ModOctUp:     add (basePitch + 12, 0, dur); break;
-            case ModTwoOctUp:  add (basePitch + 24, 0, dur); break;
-            case ModOctDown:   add (basePitch - 12, 0, dur); break;
-            case ModChord:     for (int x : chordNotes) add (x, 0, dur); break;
-            case ModLowest:    if (! chordNotes.empty()) add (chordNotes.front(), 0, dur); break;
-            case ModHighest:   if (! chordNotes.empty()) add (chordNotes.back(), 0, dur); break;
-            case ModDiv2: case ModDiv3: case ModDiv4:
-            {
-                const int k = st.mod == ModDiv2 ? 2 : st.mod == ModDiv3 ? 3 : 4;
-                const double sub = stepBeats / k;
-                const double subDur = sub * std::min (1.0, st.len4 / 4.0);
-                for (int i = 0; i < k; ++i) add (basePitch, sub * i, subDur);
-                break;
-            }
-            default: add (basePitch, 0, dur); break;
-        }
-        return n;
-    }
 } // namespace arp
 
 } // namespace chord

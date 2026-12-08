@@ -58,6 +58,17 @@ namespace
     int countOffs (const std::vector<Ev>& ev) { int n = 0; for (auto& e : ev) n += e.m.isNoteOff(); return n; }
 }
 
+// Piano roll a mano: cada paso = lista de {tono, largo en cuartos de paso}; vacio = silencio
+using Col = std::vector<std::pair<int, int>>;
+static void setPattern (ChordAdictoProcessor& p, const std::vector<Col>& cols)
+{
+    chord::arp::Roll r {};
+    for (size_t i = 0; i < cols.size() && i < (size_t) chord::arp::maxSteps; ++i)
+        for (auto [tone, len4] : cols[i])
+            r[i][(size_t) chord::arp::toneRow (tone)] = (uint8_t) len4;
+    p.setArpRoll (r, (int) cols.size());
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -320,12 +331,15 @@ int main()
         setParam (p, "arpOctaves", 1);
         setParam (p, "arpLatch", 0.0f);
 
-        using AS = arp::Step;
-        const std::vector<AS> arriba { { true, 0, 4, 0 }, { true, 2, 4, 0 }, { true, 4, 4, 0 }, { true, 7, 4, 0 } };
+        const std::vector<Col> arriba { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } };
 
         // Un patron armado a mano: Fund, 3ra, 5ta, Fund ↑, 5ta ↓ ... en la grilla de semicorcheas
-        p.setArpPattern ({ { true, 0, 4, 0 }, { true, 2, 4, 0 }, { true, 4, 4, 0 }, { true, 7, 4, 0 },
-                           { true, -3, 4, 0 }, { false, 0, 4, 0 }, { true, 9, 4, 0 }, { true, 11, 4, 0 } });
+        const int handTones[] = { 0, 2, 4, 7, -3, 99, 9, 11 };
+        {
+            std::vector<Col> cols;
+            for (int t : handTones) cols.push_back (t == 99 ? Col {} : Col { { t, 4 } });
+            setPattern (p, cols);
+        }
         check (p.arpLength() == 8, "Patron a mano: 8 pasos");
         {
             const auto base = clock;
@@ -335,8 +349,8 @@ int main()
             std::vector<int> want;
             for (int i = 0; i < 32; ++i)
             {
-                const auto st = p.getArpStep (i % 8);
-                if (st.on) want.push_back (arp::pitchForTone (9, chord::Menor, 0, play, arp::snapToChord (st.tone, p.colourOf (0)), p.colourOf (0)));
+                const int t = handTones[i % 8];
+                if (t != 99) want.push_back (arp::pitchForTone (9, chord::Menor, 0, play, arp::toneDegree (t)) + 12 * arp::toneOctave (t));
             }
             bool same = ons.size() >= want.size(), onGrid = true;
             for (size_t i = 0; same && i < want.size(); ++i)
@@ -352,24 +366,32 @@ int main()
             check (ons[4].second < bass, "5ta abajo suena debajo del grave");
         }
 
-        // Acorde en cada paso: 5 notas por paso, 16 pasos por compas
-        p.setArpPattern ({ { true, 0, 2, arp::ModChord } });
+        // Varias notas en un paso: Fund ↓↓, Fund, 3ra, 5ta y Fund ↑↑ en un paso de 1 = 5 notas por paso
+        setPattern (p, { { { -14, 2 }, { 0, 2 }, { 2, 2 }, { 4, 2 }, { 14, 2 } } });
         {
             auto out = holdBars (1.0);
-            check (countOns (out) == 16 * 5 && countOns (out) == countOffs (out), "Modificador Acorde: el acorde entero en cada paso");
+            auto ons = notesOn (out);
+            check (countOns (out) == 16 * 5 && countOns (out) == countOffs (out), "Piano roll: 5 notas juntas en cada paso");
+            int lo = 127, hi = 0; for (auto& o : ons) { lo = std::min (lo, o.second); hi = std::max (hi, o.second); }
+            check (hi - lo == 48, "Piano roll: de dos octavas abajo a dos arriba");
         }
 
-        // Dividir x3 en el primer paso de "Arriba" (4 pasos): 3 + 1 + 1 + 1 por vuelta, 4 vueltas por compas
-        p.setArpPattern (arriba);
-        { auto st = p.getArpStep (0); st.mod = arp::ModDiv3; p.setArpStep (0, st); }
+        // Notas que el color no tiene no suenan: 7ma y 9na con el pad en Triada
+        setPattern (p, { { { 0, 4 }, { 6, 4 } }, { { 1, 4 } }, { { 4, 4 } }, { { 13, 4 } } });
         {
             auto out = holdBars (1.0);
-            check (countOns (out) == 24 && countOns (out) == countOffs (out), "Modificador Dividir x3");
+            check (countOns (out) == 8, "Triada: la 7ma y la 9na no suenan");
+            setParam (p, "chordCol1", chord::Novena);
+            auto out9 = holdBars (1.0);
+            check (countOns (out9) == 20, "9na: suenan todas");
+            setParam (p, "chordCol1", chord::Sus2);
+            auto outS = holdBars (1.0);
+            check (countOns (outS) == 12, "sus2: suena la 2da, no la 7ma");
+            setParam (p, "chordCol1", chord::Triada);
         }
 
-        // Ligado a 2 pasos: la nota sigue sonando cuando empieza la siguiente (se superponen)
-        p.setArpPattern (arriba);
-        { auto st = p.getArpStep (0); st.len4 = 8; p.setArpStep (0, st); }
+        // Nota estirada a 2 pasos: la nota sigue sonando cuando empieza la siguiente (se superponen)
+        { auto a = arriba; a[0] = { { 0, 8 } }; setPattern (p, a); }
         {
             auto out = holdBars (1.0);
             int sounding = 0, maxSounding = 0;
@@ -380,7 +402,7 @@ int main()
         }
 
         // Octavas 2: la segunda vuelta suena una octava mas arriba
-        p.setArpPattern (arriba);
+        setPattern (p, arriba);
         setParam (p, "arpOctaves", 2);
         {
             auto ons = notesOn (holdBars (1.0));
@@ -441,12 +463,12 @@ int main()
         setParam (p, "arpLatch", 0.0f);
 
         // Funciones desde el procesador
-        p.setArpPattern (arriba);
+        setPattern (p, arriba);
         p.arpApply (arp::FnDuplicate);
         check (p.arpLength() == 8, "Funcion Duplicar: 4 -> 8 pasos");
 
         // Exporta la progresion con el arpegio: Arriba = 16 notas por compas
-        p.setArpPattern (arriba);
+        setPattern (p, arriba);
         for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Arpegio);
         const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chordadicto_arp.mid");
         p.exportMidi (f);
@@ -456,15 +478,28 @@ int main()
         for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Sostenido);
 
         // Estado: la grilla y su largo se guardan
-        { auto st = p.getArpStep (2); st.tone = 9; st.mod = arp::ModOctUp; p.setArpStep (2, st); }
+        p.setArpCell (2, arp::toneRow (-12), 8);
         p.setArpLength (5);
         juce::MemoryBlock mb;
         p.getStateInformation (mb);
         ChordAdictoProcessor q;
         q.setStateInformation (mb.getData(), (int) mb.getSize());
-        check (q.arpLength() == 5 && q.getArpStep (2).tone == 9 && q.getArpStep (2).mod == arp::ModOctUp,
-               "Estado: la grilla del arp se recupera");
-        p.setArpPattern (arriba);
+        check (q.arpLength() == 5 && q.getArpRoll() == p.getArpRoll(), "Estado: el piano roll del arp se recupera");
+
+        // Sesion del formato anterior (un tono por paso): se convierte al piano roll
+        {
+            auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+            xml->removeAttribute ("arpRoll");
+            juce::StringArray grid;
+            for (int i = 0; i < arp::maxSteps; ++i)
+                grid.add (juce::String ((juce::int64) ((i < 3 ? 1u : 0u) | ((uint32_t) (9 + 32) << 1) | (4u << 8) | 0x80000000u)));
+            xml->setAttribute ("arpGrid", grid.joinIntoString (","));
+            juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
+            ChordAdictoProcessor o; o.setStateInformation (old.getData(), (int) old.getSize());
+            check (o.getArpCell (0, arp::toneRow (9)) == 4 && o.getArpCell (2, arp::toneRow (9)) == 4
+                   && o.getArpCell (3, arp::toneRow (9)) == 0, "Sesion vieja: la grilla pasa al piano roll");
+        }
+        setPattern (p, arriba);
     }
 
     // 12) Arrastrar un pad: un compas de ese acorde
@@ -499,24 +534,34 @@ int main()
     // 11b) Presets del arp: guardar, cargar, borrar
     {
         const juce::String name ("Test preset " + juce::String (juce::Random::getSystemRandom().nextInt (100000)));
-        p.setArpPattern ({ { true, 9, 4, 0 }, { true, 0, 2, 0 }, { false, 0, 4, 0 }, { true, -7, 8, 1 }, { true, 2, 4, 0 } });
+        setPattern (p, { { { 9, 4 } }, { { 0, 2 }, { 4, 2 } }, {}, { { -7, 8 } }, { { 2, 4 }, { 13, 4 } } });
         setParam (p, "arpRate", 1); setParam (p, "arpOctaves", 3);
         check (p.saveArpPreset (name), "Preset: se guarda");
         check (ChordAdictoProcessor::arpPresetNames().contains (name), "Preset: aparece en la lista");
-        std::vector<uint32_t> before;
-        for (int i = 0; i < 5; ++i) before.push_back (chord::arp::pack (p.getArpStep (i)));
+        const auto before = p.getArpRoll();
 
-        p.setArpPattern ({ { true, 0, 4, 0 } });
+        setPattern (p, { { { 0, 4 } } });
         setParam (p, "arpRate", 3); setParam (p, "arpOctaves", 1);
         check (p.loadArpPreset (name), "Preset: se carga");
-        bool same = p.arpLength() == 5;
-        for (int i = 0; same && i < 5; ++i) same = chord::arp::pack (p.getArpStep (i)) == before[(size_t) i];
-        check (same, "Preset: vuelve la grilla y el largo");
+        check (p.arpLength() == 5 && p.getArpRoll() == before, "Preset: vuelve el piano roll y el largo");
         check ((int) p.apvts.getRawParameterValue ("arpRate")->load() == 1
                && (int) p.apvts.getRawParameterValue ("arpOctaves")->load() == 3, "Preset: vuelven velocidad y octavas");
         check (p.arpPresetName == name, "Preset: queda como preset actual");
         check (ChordAdictoProcessor::deleteArpPreset (name) && ! ChordAdictoProcessor::arpPresetExists (name), "Preset: se borra");
         check (! p.loadArpPreset ("no existe"), "Preset inexistente: no carga");
+
+        // Preset del formato anterior: se convierte al cargarlo
+        {
+            const juce::String oldName ("Test viejo " + juce::String (juce::Random::getSystemRandom().nextInt (100000)));
+            const auto f = ChordAdictoProcessor::arpPresetFolder().getChildFile (oldName + ".chordarp");
+            f.getParentDirectory().createDirectory();
+            const uint32_t st = 1u | ((uint32_t) (2 + 32) << 1) | (4u << 8) | 0x80000000u;   // 3ra
+            f.replaceWithText ("<ChordAdictoArp version=\"1\" steps=\"2\" rate=\"2\" octaves=\"1\" grid=\""
+                               + juce::String ((juce::int64) st) + "," + juce::String ((juce::int64) st) + "\"/>");
+            check (p.loadArpPreset (oldName) && p.arpLength() == 2 && p.getArpCell (1, arp::toneRow (2)) == 4,
+                   "Preset viejo: se convierte al piano roll");
+            ChordAdictoProcessor::deleteArpPreset (oldName);
+        }
         setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);
     }
 
@@ -525,12 +570,10 @@ int main()
         for (int d = 1; d <= 7; ++d) setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), chord::Septima);
         setParam (p, "chordCol2", chord::Novena);
         check (p.chordNameFor (0) == "Am7" && p.chordNameFor (1) == "Bm7b5(b9)", "Color por pad sin 'Global'");
-        p.setArpPattern ({ { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 9, 4, 0 }, { true, -3, 4, 0 },
-                           { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 11, 4, 0 }, { true, 7, 8, 0 },
-                           { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 9, 4, 0 }, { false, 0, 4, 0 },
-                           { true, 0, 4, 0 }, { true, 4, 4, 0 }, { true, 11, 4, 0 }, { true, 7, 4, 0 } });
-        { auto st = p.getArpStep (15); st.mod = arp::ModDiv2; p.setArpStep (15, st); }
-        { auto st = p.getArpStep (31); st.mod = arp::ModChord; st.len4 = 8; p.setArpStep (31, st); }
+        setPattern (p, { { { 0, 4 }, { -7, 16 } }, { { 4, 4 } }, { { 9, 4 } }, { { -3, 4 } },
+                         { { 0, 4 } }, { { 4, 4 }, { 6, 4 } }, { { 11, 4 } }, { { 7, 8 } },
+                         { { 0, 4 } }, { { 4, 4 } }, { { 9, 4 } }, {},
+                         { { 0, 2 } }, { { 4, 2 } }, { { 11, 4 }, { 1, 4 } }, { { 7, 4 } } });
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         check (ed != nullptr && ed->getWidth() > 0, "Editor");
         auto img = ed->createComponentSnapshot (ed->getLocalBounds());

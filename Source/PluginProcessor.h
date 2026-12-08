@@ -79,11 +79,13 @@ public:
     std::atomic<long long> arpStepNow { -1 };      // paso absoluto que esta sonando (-1 = nada)
     std::atomic<int>       arpGridVersion { 0 };   // cambia cuando se edita la grilla
 
-    chord::arp::Step getArpStep (int i) const;
-    void setArpStep (int i, const chord::arp::Step&);
+    // Piano roll del arp: celda [paso][fila] = largo en cuartos de paso de la nota que empieza ahi (0 = nada)
+    int  getArpCell (int step, int row) const;
+    void setArpCell (int step, int row, int len4);
+    chord::arp::Roll getArpRoll() const;
+    void setArpRoll (const chord::arp::Roll&, int length);   // escribe el piano roll entero (y su largo)
     int  arpLength() const;
     void setArpLength (int len);
-    void setArpPattern (const std::vector<chord::arp::Step>&);   // escribe la grilla entera (y su largo)
     void arpApply (int function);                  // duplicar, espejo, rotar, ...
     int  colourOf (int degree) const { return colourFor (degree); }
     juce::String chordNameAt (int degree) const { return chordNameFor (degree); }
@@ -145,7 +147,7 @@ private:
         double lastFiredPpq = -1.0e9, pressPpq = 0.0, prevPpqEnd = 0.0;
         // arpegio: notas programadas (pueden superponerse: acordes, ligaduras, divisiones)
         struct ArpNote { int note; double onPpq, offPpq; bool started; };
-        std::array<ArpNote, 48> arpNotes {};
+        std::array<ArpNote, 96> arpNotes {};
         int numArpNotes = 0;
         bool latched = false;
     };
@@ -181,7 +183,9 @@ private:
     std::vector<RawEvent> raw;
     std::array<std::array<uint8_t, 128>, 16> noteCount {};
     std::vector<int> previousVoicing;
-    std::array<std::atomic<uint32_t>, chord::arp::maxSteps> arpGrid {};
+    std::array<std::atomic<uint8_t>, chord::arp::maxSteps * chord::arp::maxRows> arpCells {};
+    std::atomic<uint8_t>& cell (int step, int row) { return arpCells[(size_t) (step * chord::arp::maxRows + row)]; }
+    const std::atomic<uint8_t>& cell (int step, int row) const { return arpCells[(size_t) (step * chord::arp::maxRows + row)]; }
     bool latchOn = false;
     juce::int64 sampleCounter = 0;
     double freePpq = 0.0, sampleRateHz = 44100.0;

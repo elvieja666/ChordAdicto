@@ -33,20 +33,21 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Bajo** | Agrega la fundamental abajo, siempre en la misma franja (una octava debajo del registro), sin saltos de octava. |
 | Strum | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
 
-### Arpegio (por pasos)
+### Arpegio (piano roll)
 
-Cualquier pad puede ir en **Arpegio**. El arpegiador es una **grilla de hasta 32 pasos** (dos filas de 16): cada paso toca una nota del acorde, nombrada por su intervalo (*Fund*, *3ra*, *5ta*, *7ma*, *9na*…) y con una flecha si está **una octava arriba (↑)** o **una octava abajo (↓)** del grave: *Fund ↑*, *3ra ↑*, *5ta ↓*…
+Cualquier pad puede ir en **Arpegio**. El arpegiador es un **piano roll de hasta 32 pasos**: las columnas son los pasos y las filas, las notas que usa algún color del plugin, nombradas por su intervalo: *Fund*, *9na*, *3ra*, *11na*, *5ta* y *7ma*, desde **dos octavas abajo (↓↓)** hasta **dos octavas arriba (↑↑)** de la fundamental (25 filas; con scroll o la rueda del mouse se ven las demás).
 
-**Editar la grilla**
-- **Click:** prende o apaga el paso. Prender un paso fuera del patrón lo alarga hasta ahí.
-- **Arrastrar arriba/abajo** (o la rueda del mouse): cambia la nota del paso, pasando solo por las notas del acorde.
-- **Click derecho:** una lista con **solo las notas que tiene el acorde** según su color (Tríada: Fund, 3ra y 5ta, y las mismas una octava arriba y una abajo; 7ma: además la 7ma; 9na: 7ma y 9na; add9: 9na; add11: 11na; Power: Fund, 5ta, 8va; sus2/sus4: la 2da o la 4ta en lugar de la 3ra). En *Más opciones*: largo (25% a ligado a 4 pasos), modificador y *Terminar el patrón acá*.
+**Editar**
+- **Click en un casillero vacío:** pone una nota. Si arrastrás hacia la derecha sin soltar, la estirás. Las notas nuevas salen con el último largo que usaste.
+- **Click sobre una nota:** la saca. **Click derecho:** también la borra.
+- **Arrastrar una nota:** la mueve a otro paso o a otra fila.
+- **Borde derecho de una nota:** arrastralo para alargarla o acortarla (de paso en paso).
+- Se pueden poner **varias notas en el mismo paso** (Fund y 5ta juntas, un acorde entero, etc.).
+- Poner una nota fuera del patrón lo alarga hasta ahí.
 
-**Modificadores por paso:** +1 octava, +2 octavas, −1 octava, *Acorde* (el acorde entero en bloque), *Solo grave*, *Solo aguda*, *Dividir ×2 / ×3 / ×4* (repite el paso).
+**Solo suena lo que el acorde tiene.** Las filas que el color del acorde no tiene se ven oscuras y sus notas en gris: **no suenan**. Por ejemplo, con el pad en Tríada no suenan la 7ma, la 9na ni la 11na; con sus2 suena la 2da y no la 3ra; con sus4, la 4ta y no la 3ra; con Power, solo la Fund y la 5ta. El piano roll muestra el color del último acorde que tocaste (arriba a la izquierda dice cuál).
 
-La grilla arranca con 16 pasos en la fundamental (también *Funciones → Reiniciar*), para armar el patrón desde ahí.
-
-Los pasos prendidos se ven en violeta; los apagados, como un borde vacío.
+El piano roll arranca con 16 pasos en la fundamental (también *Funciones → Reiniciar*). Mientras suena, se marca el paso que está tocando.
 
 | Control | Qué hace |
 |---|---|
@@ -55,10 +56,10 @@ Los pasos prendidos se ven en violeta; los apagados, como un borde vacío.
 | **Octavas** | 1 a 4: en cada vuelta el patrón sube una octava y después vuelve. |
 | **Registro** | En qué octava cae la fundamental del i: Grave (octava 1), Medio (2) o Alto (3). Los otros grados suben desde ahí, en orden del i al VII (o se quedan cerca del i con *Ajustar al registro*). |
 | **Latch** | El arp sigue sonando al soltar la tecla, hasta que tocás otro acorde o apagás el Latch. |
-| **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados, Todos cortos, Reiniciar (16 pasos en la fundamental). |
-| **Presets** | *Guardar como…* guarda el patrón (grilla, pasos, velocidad y octavas) con un nombre; después aparece en la lista para cargarlo. *Guardar* pisa el preset actual, *Borrar* lo manda a la papelera. Se guardan en `~/Library/Application Support/ChordAdicto/Presets Arp` (*Abrir la carpeta de presets*), así que sirven en cualquier proyecto. |
+| **Funciones** | Duplicar, Duplicar en espejo, Rotar a la izquierda / derecha, Invertir el orden, Mezclar, Todos ligados (cada nota dura hasta la siguiente), Todos cortos (medio paso), Todo una octava arriba / abajo, Reiniciar (16 pasos en la fundamental), Borrar todo. |
+| **Presets** | *Guardar como…* guarda el patrón (piano roll, pasos, velocidad y octavas) con un nombre; después aparece en la lista para cargarlo. *Guardar* pisa el preset actual, *Borrar* lo manda a la papelera. Se guardan en `~/Library/Application Support/ChordAdicto/Presets Arp` (*Abrir la carpeta de presets*), así que sirven en cualquier proyecto. Los presets y proyectos hechos con la grilla anterior se convierten solos al piano roll. |
 
-El arpegio toca **solo notas del acorde**: si un paso tiene una nota que el acorde no tiene (por ejemplo una 6ta en una tríada, o una nota de un patrón de referencia), suena la nota del acorde más cercana, y la grilla la muestra así. El arpegio sigue el color del pad: con **sus2** la 3ra pasa a ser la 2da (o la 9na), con **sus4** la 4ta y con **Power** la 5ta. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla. Mientras suena, la grilla marca el paso que está tocando.
+Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla.
 
 El arpegio sigue el tempo del proyecto. Con el transporte parado, arranca cuando tocás.
 

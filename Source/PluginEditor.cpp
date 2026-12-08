@@ -17,7 +17,7 @@ namespace
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
     constexpr int leftColW = 130;
-    constexpr int sectionH = 124, arpH = 78 + 104, progH = 178;
+    constexpr int sectionH = 124, arpH = 84 + 16 + 10 * 15 + 2, progH = 178;
 
     juce::Colour rhythmColour (int r)
     {
@@ -134,25 +134,102 @@ void ChordPad::mouseUp (const juce::MouseEvent&)
 }
 
 // ============================================================================
-//  ArpStepGrid: 32 pasos en dos filas de 16, editables
+//  ArpStepGrid: piano roll del arpegio
 // ============================================================================
-juce::Rectangle<float> ArpStepGrid::cellBounds (int i) const
+ArpStepGrid::ArpStepGrid (ChordAdictoProcessor& p) : proc (p)
 {
-    auto r = getLocalBounds().toFloat();
-    r.removeFromLeft (70.0f);
-    const float rowGap = 6.0f, groupGap = 8.0f, cellGap = 3.0f;
-    const float h = (r.getHeight() - rowGap) / 2.0f;
-    const float w = (r.getWidth() - 3 * groupGap - 12 * cellGap) / 16.0f;
-    const int row = i / 16, col = i % 16;
-    const float x = r.getX() + col * (w + cellGap) + (float) (col / 4) * (groupGap - cellGap);
-    return { x, r.getY() + (float) row * (h + rowGap), w, h };
+    scroll.setAutoHide (false);
+    scroll.addListener (this);
+    scroll.setColour (juce::ScrollBar::thumbColourId, dim.withAlpha (0.6f));
+    addAndMakeVisible (scroll);
 }
 
-int ArpStepGrid::stepAt (juce::Point<float> p) const
+juce::Rectangle<float> ArpStepGrid::gridArea() const
 {
-    for (int i = 0; i < chord::arp::maxSteps; ++i)
-        if (cellBounds (i).expanded (1.5f).contains (p)) return i;
+    auto r = getLocalBounds().toFloat();
+    r.removeFromLeft (labelW);
+    r.removeFromTop (headerH);
+    r.removeFromRight (scrollW + 4.0f);
+    return r;
+}
+
+float ArpStepGrid::colW() const     { return gridArea().getWidth() / (float) chord::arp::maxSteps; }
+int ArpStepGrid::visibleRows() const { return juce::jmax (1, (int) (gridArea().getHeight() / rowH)); }
+
+void ArpStepGrid::resized()
+{
+    const auto g = gridArea();
+    scroll.setBounds (juce::Rectangle<float> (g.getRight() + 3.0f, g.getY(), scrollW, g.getHeight()).toNearestInt());
+    scroll.setRangeLimits (0.0, (double) chord::arp::numRows());
+    // al arrancar: arriba la 3ra de una octava arriba, asi se ve de la 7ma ↓ a la 3ra ↑
+    static bool first = true; (void) first;
+    if (topRow == 0)
+        setTopRow (chord::arp::numRows() - 1 - chord::arp::toneRow (9));
+    else
+        setTopRow (topRow);
+}
+
+void ArpStepGrid::setTopRow (int r)
+{
+    topRow = juce::jlimit (0, juce::jmax (0, chord::arp::numRows() - visibleRows()), r);
+    scroll.setCurrentRange ((double) topRow, (double) visibleRows(), juce::dontSendNotification);
+    repaint();
+}
+
+void ArpStepGrid::scrollBarMoved (juce::ScrollBar*, double start)
+{
+    const int r = juce::roundToInt (start);
+    if (r != topRow) { topRow = r; repaint(); }
+}
+
+int ArpStepGrid::rowAtY (float y) const
+{
+    const auto g = gridArea();
+    if (y < g.getY() || y >= g.getY() + (float) visibleRows() * rowH) return -1;
+    const int fromTop = topRow + (int) ((y - g.getY()) / rowH);
+    const int row = chord::arp::numRows() - 1 - fromTop;
+    return row >= 0 && row < chord::arp::numRows() ? row : -1;
+}
+
+float ArpStepGrid::yOfRow (int row) const
+{
+    const int fromTop = chord::arp::numRows() - 1 - row;
+    return gridArea().getY() + (float) (fromTop - topRow) * rowH;
+}
+
+int ArpStepGrid::stepAtX (float x) const
+{
+    const auto g = gridArea();
+    if (x < g.getX() || x >= g.getRight()) return -1;
+    return juce::jlimit (0, chord::arp::maxSteps - 1, (int) ((x - g.getX()) / colW()));
+}
+
+int ArpStepGrid::noteCovering (int step, int row) const
+{
+    for (int j = step; j >= 0; --j)
+        if (const int l = proc.getArpCell (j, row))
+            return j * 4 + l > step * 4 ? j : -1;
     return -1;
+}
+
+int ArpStepGrid::roomUntil (int row, int fromStep, int ignoreStep) const
+{
+    for (int j = fromStep; j < chord::arp::maxSteps; ++j)
+        if (j != ignoreStep && proc.getArpCell (j, row) > 0) return j;
+    return chord::arp::maxSteps;
+}
+
+juce::Rectangle<float> ArpStepGrid::noteRect (int step, int row, int len4) const
+{
+    const auto g = gridArea();
+    const float x = g.getX() + (float) step * colW();
+    const float w = juce::jmin ((float) len4 / 4.0f * colW(), g.getRight() - x);
+    return { x + 1.0f, yOfRow (row) + 1.0f, juce::jmax (3.0f, w - 2.0f), rowH - 2.0f };
+}
+
+int ArpStepGrid::shownColour() const
+{
+    return proc.colourOf (juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load()));
 }
 
 void ArpStepGrid::paint (juce::Graphics& g)
@@ -161,196 +238,201 @@ void ArpStepGrid::paint (juce::Graphics& g)
     const long long now = proc.arpStepNow.load();
     const int playing = now >= 0 ? (int) (now % len) : -1;
     const int degree = juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load());
-    const int colour = proc.colourOf (degree);
+    const int colour = shownColour();
+    const auto area = gridArea();
+    const int rows = visibleRows();
+    const float cw = colW();
+    const float bottom = area.getY() + (float) rows * rowH;
 
-    // a la izquierda: que acorde se esta mostrando y el largo del patron
-    auto label = getLocalBounds().toFloat().removeFromLeft (66.0f);
-    g.setColour (dim);
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("Pasos", label.removeFromTop (16.0f), juce::Justification::centredLeft);
+    // esquina: el acorde cuyo color se muestra
     g.setColour (text);
-    g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-    g.drawText (proc.chordNameAt (degree), label.removeFromTop (24.0f), juce::Justification::centredLeft);
-    g.setColour (dim);
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText (juce::String (len) + " pasos", label.removeFromTop (16.0f), juce::Justification::centredLeft);
+    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+    g.drawText (proc.chordNameAt (degree), juce::Rectangle<float> (0.0f, 0.0f, labelW - 4.0f, headerH),
+                juce::Justification::centredLeft);
 
-
+    // numeros de paso
+    g.setFont (juce::FontOptions (9.5f));
     for (int i = 0; i < chord::arp::maxSteps; ++i)
     {
-        const auto cell = cellBounds (i);
-        const bool inside = i < len;
-        if (! inside)
+        const juce::Rectangle<float> h (area.getX() + (float) i * cw, 0.0f, cw, headerH);
+        if (i == playing) { g.setColour (violet.withAlpha (0.5f)); g.fillRect (h.reduced (1.0f, 2.0f)); }
+        g.setColour (i < len ? (i % 4 == 0 ? text : dim) : dim.withAlpha (0.35f));
+        g.drawText (juce::String (i + 1), h, juce::Justification::centred);
+    }
+
+    // filas
+    for (int v = 0; v < rows; ++v)
+    {
+        const int row = chord::arp::numRows() - 1 - (topRow + v);
+        if (row < 0) break;
+        const int tone = chord::arp::rowTone (row);
+        const bool inChord = chord::arp::toneInColour (tone, colour);
+        const bool isFund = chord::arp::toneDegree (tone) == 0;
+        const juce::Rectangle<float> r (area.getX(), area.getY() + (float) v * rowH, area.getWidth(), rowH);
+
+        g.setColour (inChord ? (isFund ? panel2.brighter (0.12f) : panel2) : bg.darker (0.15f));
+        g.fillRect (r);
+
+        g.setColour (inChord ? (isFund ? text : text.withAlpha (0.85f)) : dim.withAlpha (0.45f));
+        g.setFont (juce::FontOptions (10.5f, isFund ? juce::Font::bold : juce::Font::plain));
+        g.drawText (juce::String::fromUTF8 (chord::arp::toneName (tone, colour).c_str()),
+                    juce::Rectangle<float> (0.0f, r.getY(), labelW - 6.0f, rowH), juce::Justification::centredLeft);
+
+        g.setColour (bg.withAlpha (0.8f));
+        g.drawHorizontalLine ((int) r.getBottom() - 1, area.getX(), area.getRight());
+    }
+
+    // columnas: lineas, pasos fuera del patron, paso sonando
+    for (int i = 0; i <= chord::arp::maxSteps; ++i)
+    {
+        const float x = area.getX() + (float) i * cw;
+        g.setColour (i % 4 == 0 ? bg.brighter (0.25f) : bg.withAlpha (0.7f));
+        g.drawVerticalLine ((int) x, area.getY(), bottom);
+    }
+    if (playing >= 0)
+    {
+        g.setColour (text.withAlpha (0.07f));
+        g.fillRect (juce::Rectangle<float> (area.getX() + (float) playing * cw, area.getY(), cw, bottom - area.getY()));
+    }
+    if (len < chord::arp::maxSteps)
+    {
+        const float x = area.getX() + (float) len * cw;
+        g.setColour (bg.withAlpha (0.6f));
+        g.fillRect (juce::Rectangle<float> (x, area.getY(), area.getRight() - x, bottom - area.getY()));
+        g.setColour (violet.withAlpha (0.8f));
+        g.fillRect (juce::Rectangle<float> (x - 1.0f, area.getY(), 2.0f, bottom - area.getY()));
+    }
+
+    // notas
+    g.saveState();
+    g.reduceClipRegion (area.withBottom (bottom).toNearestInt());
+    for (int row = 0; row < chord::arp::numRows(); ++row)
+    {
+        const float y = yOfRow (row);
+        if (y + rowH < area.getY() || y > bottom) continue;
+        const bool inChord = chord::arp::toneInColour (chord::arp::rowTone (row), colour);
+        for (int i = 0; i < chord::arp::maxSteps; ++i)
+            if (const int l = proc.getArpCell (i, row))
+            {
+                const auto nr = noteRect (i, row, l);
+                const bool on = i < len && inChord;
+                const bool sounding = on && playing >= 0 && playing >= i && playing * 4 < i * 4 + l;
+                g.setColour (on ? (sounding ? violet.brighter (0.35f) : violet) : dim.withAlpha (0.35f));
+                g.fillRoundedRectangle (nr, 3.0f);
+                g.setColour (on ? juce::Colour (0xff1b1b1b).withAlpha (0.5f) : bg.withAlpha (0.6f));
+                g.drawRoundedRectangle (nr, 3.0f, 1.0f);
+                // agarradera del borde derecho
+                auto handle = nr; g.fillRect (handle.removeFromRight (3.0f).reduced (0.0f, 3.0f));
+            }
+    }
+    g.restoreState();
+}
+
+void ArpStepGrid::mouseMove (const juce::MouseEvent& e)
+{
+    const int row = rowAtY (e.position.y), step = stepAtX (e.position.x);
+    auto mc = juce::MouseCursor::NormalCursor;
+    if (row >= 0 && step >= 0)
+    {
+        const int start = noteCovering (step, row);
+        if (start >= 0)
         {
-            g.setColour (dim.withAlpha (0.18f));
-            g.drawRoundedRectangle (cell.reduced (0.5f), 5.0f, 1.0f);
-            g.setFont (juce::FontOptions (9.0f));
-            g.drawText (juce::String (i + 1), cell.reduced (3.0f, 2.0f), juce::Justification::topLeft);
-            continue;
-        }
-        const auto st = proc.getArpStep (i);
-        const float a = 1.0f;
-
-        juce::Colour fill = panel2, ink = text;
-        if (st.on) { fill = violet; ink = juce::Colour (0xff1b1b1b); }   // todos los pasos del mismo color
-
-        if (st.on)
-        {
-            g.setColour (fill.withMultipliedAlpha (a * 0.9f));
-            g.fillRoundedRectangle (cell, 5.0f);
-        }
-        else
-        {
-            g.setColour (dim.withAlpha (0.5f * a));
-            g.drawRoundedRectangle (cell.reduced (0.5f), 5.0f, 1.0f);
-        }
-
-        if (i == playing)
-        {
-            g.setColour (text);
-            g.drawRoundedRectangle (cell.reduced (0.5f), 5.0f, 2.0f);
-        }
-
-        // numero de paso y modificador
-        g.setColour ((st.on ? ink : dim).withMultipliedAlpha (0.75f * a));
-        g.setFont (juce::FontOptions (9.0f));
-        g.drawText (juce::String (i + 1), cell.reduced (3.0f, 2.0f), juce::Justification::topLeft);
-        if (st.on && st.mod != chord::arp::ModNone)
-            g.drawText (chord::arp::modifierShort (st.mod), cell.reduced (3.0f, 2.0f), juce::Justification::topRight);
-
-        if (st.on)
-        {
-            // funcion de la nota respecto de la fundamental
-            const juce::String name = st.mod == chord::arp::ModChord   ? juce::String ("Acorde")
-                                    : st.mod == chord::arp::ModLowest  ? juce::String ("Grave")
-                                    : st.mod == chord::arp::ModHighest ? juce::String ("Aguda")
-                                    : juce::String::fromUTF8 (chord::arp::toneName (chord::arp::snapToChord (st.tone, colour), colour).c_str());
-            g.setColour (ink.withMultipliedAlpha (a));
-            g.setFont (juce::FontOptions (cell.getWidth() < 44.0f ? 10.5f : 12.0f, juce::Font::bold));
-            g.drawFittedText (name, cell.withTrimmedTop (9.0f).withTrimmedBottom (5.0f).toNearestInt(), juce::Justification::centred, 1);
-
-            // largo: barrita abajo (llena = ligado; flecha si sigue en el paso siguiente)
-            const float frac = juce::jmin (1.0f, (float) st.len4 / 4.0f);
-            auto bar = cell.reduced (4.0f, 0.0f).removeFromBottom (3.0f).translated (0.0f, -2.0f);
-            g.setColour (ink.withMultipliedAlpha (0.55f * a));
-            g.fillRect (bar.withWidth (bar.getWidth() * frac));
-            if (st.len4 > 4)
-                g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), cell.reduced (2.0f, 1.0f), juce::Justification::bottomRight);
+            const auto nr = noteRect (start, row, proc.getArpCell (start, row));
+            mc = e.position.x > nr.getRight() - 6.0f ? juce::MouseCursor::LeftRightResizeCursor
+                                                         : juce::MouseCursor::DraggingHandCursor;
         }
     }
+    setMouseCursor (mc);
 }
 
 void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
 {
-    dragStep = stepAt (e.position);
-    dragged = false;
-    if (dragStep < 0) return;
+    mode = Mode::None;
+    changed = created = false;
+    const int row = rowAtY (e.position.y), step = stepAtX (e.position.x);
+    if (row < 0 || step < 0) return;
 
-    if (e.mods.isPopupMenu())
+    const int start = noteCovering (step, row);
+    if (e.mods.isPopupMenu())   // click derecho: borrar
     {
-        showStepMenu (dragStep);
-        dragStep = -1;
+        if (start >= 0) { proc.setArpCell (start, row, 0); repaint(); }
         return;
     }
-    dragStartTone = chord::arp::snapToChord (proc.getArpStep (dragStep).tone,
-                                             proc.colourOf (juce::jlimit (0, 6, proc.arpDegree.load())));
+
+    if (start >= 0)
+    {
+        noteStep = start; noteRow = row; noteLen4 = proc.getArpCell (start, row);
+        const auto nr = noteRect (start, row, noteLen4);
+        mode = e.position.x > nr.getRight() - 6.0f ? Mode::Resize : Mode::Move;
+        grabOffset = step - start;
+        return;
+    }
+
+    // nueva nota, con el ultimo largo usado (sin pisar la siguiente de la fila)
+    const int room = roomUntil (row, step + 1, -1) - step;
+    noteStep = step; noteRow = row;
+    noteLen4 = juce::jmax (1, juce::jmin (lastLen4, room * 4));
+    proc.setArpCell (step, row, noteLen4);
+    if (step >= proc.arpLength()) proc.setArpLength (step + 1);   // poner una nota fuera del patron lo alarga
+    mode = Mode::Resize;
+    created = changed = true;
+    repaint();
 }
 
-// Arrastrar hacia arriba o abajo: cambia la nota del paso
 void ArpStepGrid::mouseDrag (const juce::MouseEvent& e)
 {
-    if (dragStep < 0) return;
-    const int delta = -e.getDistanceFromDragStartY() / 14;
-    if (delta == 0 && ! dragged) return;
-    dragged = true;
-    auto st = proc.getArpStep (dragStep);
-    const int colour = proc.colourOf (juce::jlimit (0, 6, proc.arpDegree.load()));
-    st.tone = chord::arp::stepChordTone (dragStartTone, delta, colour);   // solo notas del acorde
-    st.on = true;
-    proc.setArpStep (dragStep, st);
+    if (mode == Mode::None) return;
+    const auto area = gridArea();
+
+    if (mode == Mode::Resize)
+    {
+        // el final de la nota va al borde de paso mas cercano al mouse
+        const int endStep = juce::jlimit (noteStep + 1, chord::arp::maxSteps,
+                                          juce::roundToInt ((e.position.x - area.getX()) / colW()));
+        const int maxEnd = roomUntil (noteRow, noteStep + 1, -1);
+        const int len4 = (juce::jmin (endStep, maxEnd) - noteStep) * 4;
+        if (! created && len4 == noteLen4 && ! changed) return;
+        if (len4 != proc.getArpCell (noteStep, noteRow)) { proc.setArpCell (noteStep, noteRow, len4); changed = true; repaint(); }
+        if (changed) lastLen4 = len4;
+        return;
+    }
+
+    // mover
+    const int row = rowAtY (juce::jlimit (area.getY(), area.getY() + (float) visibleRows() * rowH - 1.0f, e.position.y));
+    const int step = stepAtX (juce::jlimit (area.getX(), area.getRight() - 1.0f, e.position.x));
+    if (row < 0 || step < 0) return;
+    const int newStep = juce::jlimit (0, chord::arp::maxSteps - 1, step - grabOffset);
+    if (newStep == noteStep && row == noteRow) return;
+
+    // lugar libre en la fila de destino (la nota se acorta si no entra)
+    proc.setArpCell (noteStep, noteRow, 0);
+    if (noteCovering (newStep, row) >= 0)
+    {
+        proc.setArpCell (noteStep, noteRow, noteLen4);   // ocupado: queda donde estaba
+        return;
+    }
+    const int room = roomUntil (row, newStep + 1, -1) - newStep;
+    proc.setArpCell (newStep, row, juce::jmin (noteLen4, room * 4));
+    if (newStep >= proc.arpLength()) proc.setArpLength (newStep + 1);
+    noteStep = newStep; noteRow = row;
+    changed = true;
     repaint();
 }
 
-// Click sin arrastrar: prende / apaga el paso
 void ArpStepGrid::mouseUp (const juce::MouseEvent&)
 {
-    if (dragStep >= 0 && ! dragged)
+    if (mode == Mode::Move && ! changed)   // click sobre una nota sin moverla: se borra
     {
-        auto st = proc.getArpStep (dragStep);
-        st.on = ! st.on;
-        proc.setArpStep (dragStep, st);
-        if (dragStep >= proc.arpLength() && st.on)   // prender un paso fuera del patron lo alarga hasta ahi
-            proc.setArpLength (dragStep + 1);
+        proc.setArpCell (noteStep, noteRow, 0);
         repaint();
     }
-    dragStep = -1;
+    mode = Mode::None;
 }
 
-void ArpStepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+void ArpStepGrid::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {
-    const int i = stepAt (e.position);
-    if (i < 0 || std::abs (w.deltaY) < 1.0e-6f) return;
-    auto st = proc.getArpStep (i);
-    const int colour = proc.colourOf (juce::jlimit (0, 6, proc.arpDegree.load()));
-    st.tone = chord::arp::stepChordTone (st.tone, w.deltaY > 0 ? 1 : -1, colour);
-    st.on = true;
-    proc.setArpStep (i, st);
-    repaint();
-}
-
-// Click derecho: nota, largo, modificador y fin del patron
-void ArpStepGrid::showStepMenu (int i)
-{
-    const auto st = proc.getArpStep (i);
-    const int colour = proc.colourOf (juce::jlimit (0, 6, proc.arpDegree.load()));
-
-    juce::PopupMenu lengths, mods, more, m;
-
-    const std::pair<int, const char*> lens[] = { { 1, "25%" }, { 2, "50%" }, { 3, "75%" }, { 4, "100% (ligado)" },
-                                                 { 8, "Ligado a 2 pasos" }, { 12, "Ligado a 3 pasos" }, { 16, "Ligado a 4 pasos" } };
-    for (auto& [v, name] : lens)
-        lengths.addItem (200 + v, name, true, st.len4 == v);
-
-    for (int k = 0; k < chord::arp::numModifiers; ++k)
-        mods.addItem (300 + k, chord::arp::modifierName (k), true, st.mod == k);
-
-    // Arriba: solo las notas que tiene el acorde (segun su color)
-    m.addSectionHeader ("Paso " + juce::String (i + 1) + " (" + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())) + ")");
-    m.addSeparator();
-    const auto tones = chord::arp::chordTones (colour);
-    auto addGroup = [&] (const juce::String& title, int from, int to)
-    {
-        m.addSectionHeader (title);
-        for (int t : tones)
-            if (t >= from && t <= to)
-                m.addItem (100 + (t + 32), juce::String::fromUTF8 (chord::arp::toneName (t, colour).c_str()), true,
-                           st.on && chord::arp::snapToChord (st.tone, colour) == t);
-    };
-    addGroup ("Notas del acorde", 0, 6);
-    addGroup ("Una octava arriba", 7, chord::arp::maxTone);
-    addGroup ("Una octava abajo", chord::arp::minTone, -1);
-    m.addSeparator();
-    if (st.on) m.addItem (1, "Apagar el paso");
-
-    more.addSubMenu ("Largo", lengths);
-    more.addSubMenu ("Modificador", mods);
-    more.addItem (2, juce::String (juce::CharPointer_UTF8 ("Terminar el patr\xc3\xb3n ac\xc3\xa1 (")) + juce::String (i + 1) + " pasos)");
-    m.addSubMenu (juce::CharPointer_UTF8 ("M\xc3\xa1s opciones"), more);
-
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
-        [safe = juce::Component::SafePointer<ArpStepGrid> (this), i] (int result)
-        {
-            if (safe == nullptr || result == 0) return;
-            auto& p = safe->proc;
-            auto s = p.getArpStep (i);
-            if (result == 1)                        s.on = ! s.on;
-            else if (result == 2)                   { p.setArpLength (i + 1); safe->repaint(); return; }
-            else if (result >= 100 && result < 200) { s.tone = result - 100 - 32; s.on = true; }
-            else if (result >= 200 && result < 300) s.len4 = result - 200;
-            else if (result >= 300)                 { s.mod = result - 300; s.on = true; }
-            p.setArpStep (i, s);
-            safe->repaint();
-        });
+    if (std::abs (w.deltaY) < 1.0e-6f) return;
+    setTopRow (topRow + (w.deltaY > 0 ? -1 : 1) * juce::jmax (1, juce::roundToInt (std::abs (w.deltaY) * 6.0f)));
 }
 
 // ============================================================================
@@ -617,7 +699,10 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     toggle ("progPlay", "Tocar con el proyecto");
     addAndMakeVisible (strip);
     addAndMakeVisible (arpGrid);
-    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Click: prender/apagar. Arrastrar arriba/abajo (o la rueda): cambiar la nota. Click derecho: largo, modificador y fin del patr\xc3\xb3n."));
+    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Click en un casillero vac\xc3\xado: poner una nota (arrastr\xc3\xa1 a la derecha para alargarla). "
+                                                "Click sobre una nota: sacarla. Arrastrar una nota: moverla. Borde derecho: estirarla. "
+                                                "Click derecho: borrar. Rueda: ver m\xc3\xa1s arriba o m\xc3\xa1s abajo. "
+                                                "Las filas oscuras no las tiene el color del acorde y no suenan."));
 
     recordBtn.setClickingTogglesState (true);
     recordBtn.setColour (juce::TextButton::buttonOnColourId, red);

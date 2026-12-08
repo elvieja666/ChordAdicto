@@ -296,84 +296,89 @@ int main()
         std::printf ("Arp A menor i -> iv (notas comunes): %s -> %s\n", noteName (topI).c_str(), noteName (topIV).c_str());
     }
 
-    // ---- Arpegiador por pasos ----
+    // ---- Arpegiador: piano roll ----
     {
         using namespace arp;
-        std::array<arp::Step, maxSteps> g {};
+        const std::string up = "\xe2\x86\x91", down = "\xe2\x86\x93";
 
-        // Grilla por defecto: 16 pasos en la fundamental
-        assert (defaultGrid (g) == 16 && g[0].on && g[0].tone == 0 && g[15].on && ! g[16].on);
+        // Filas: Fund, 9na, 3ra, 11na, 5ta, 7ma de dos octavas abajo a dos arriba (sin 6ta)
+        assert (numRows() == 25 && maxRows == 25);
+        assert (rowTone (0) == -14 && rowTone (24) == 14 && toneRow (0) == 12 && toneRow (5) == -1 && toneRow (-2) == -1);
+        assert (toneName (0) == "Fund" && toneName (2) == "3ra" && toneName (6) == "7ma" && toneName (1) == "9na" && toneName (3) == "11na");
+        assert (toneName (7) == "Fund " + up && toneName (14) == "Fund " + up + up && toneName (-3) == "5ta " + down);
+        assert (toneName (-14) == "Fund " + down + down && toneName (1, Sus2) == "2da" && toneName (10, Sus4) == "4ta " + up);
+        assert (toneName (2, Sus2) == "3ra");   // tal cual: en sus2 la 3ra es otra fila (y no suena)
 
+        // Que filas tiene cada color (literal)
+        assert (toneInColour (0, Triada) && toneInColour (2, Triada) && toneInColour (4, Triada) && ! toneInColour (6, Triada));
+        assert (toneInColour (-8, Septima) && toneInColour (13, Septima) && ! toneInColour (1, Septima));
+        assert (toneInColour (1, Sus2) && ! toneInColour (2, Sus2) && toneInColour (3, Sus4) && ! toneInColour (2, Sus4));
+        assert (! toneInColour (2, Power) && toneInColour (11, Power));
+        assert (toneInColour (1, Novena) && toneInColour (6, Novena) && toneInColour (10, Add11) && ! toneInColour (6, Add9));
+
+        // Por defecto: 16 pasos en la fundamental
+        Roll g {};
+        const int F = toneRow (0);
+        assert (defaultRoll (g) == 16 && g[0][(size_t) F] == 4 && g[15][(size_t) F] == 4 && g[16][(size_t) F] == 0);
+
+        // Texto <-> piano roll
+        Roll r {};
+        r[0][(size_t) toneRow (0)] = 4; r[0][(size_t) toneRow (4)] = 4; r[3][(size_t) toneRow (-14)] = 8; r[31][(size_t) toneRow (13)] = 128;
+        assert (rollFromString (rollToString (r)) == r);
+        assert (rollFromString ("") == Roll {});
+
+        // Funciones: patron 0 2 4 7 (una nota por paso), y Fund+5ta en el paso 0
         auto arriba = [&g]
         {
-            for (auto& st : g) st = arp::Step { false, 0, 4, ModNone };
+            for (auto& c : g) c.fill (0);
             const int t[] = { 0, 2, 4, 7 };
-            for (int i = 0; i < 4; ++i) g[(size_t) i] = arp::Step { true, t[i], 4, ModNone };
+            for (int i = 0; i < 4; ++i) g[(size_t) i][(size_t) toneRow (t[i])] = 4;
         };
+        auto at = [&g] (int step, int tone) { return (int) g[(size_t) step][(size_t) toneRow (tone)]; };
+        arriba(); assert (apply (FnDuplicate, g, 4) == 8 && at (4, 0) == 4 && at (7, 7) == 4);
+        arriba(); assert (apply (FnMirror, g, 4) == 8 && at (4, 7) == 4 && at (7, 0) == 4);
+        arriba(); apply (FnRotateLeft, g, 4);  assert (at (0, 2) && at (3, 0));
+        apply (FnRotateRight, g, 4); assert (at (0, 0) && at (3, 7));
+        apply (FnReverse, g, 4);     assert (at (0, 7) && at (3, 0));
+        apply (FnAllShort, g, 4);    assert (at (1, 4) == 2);
+        arriba(); g[2].fill (0); apply (FnAllLegato, g, 4); assert (at (1, 2) == 8 && at (3, 7) == 4);   // ligado hasta la siguiente
+        arriba(); apply (FnOctaveUp, g, 4);   assert (at (0, 7) && at (3, 14));
+        apply (FnOctaveUp, g, 4);             assert (at (0, 7) && at (3, 14));   // no entra: no se mueve
+        apply (FnOctaveDown, g, 4);           assert (at (0, 0) && at (3, 7));
+        { arriba(); apply (FnShuffle, g, 4, 7); int n = 0; for (int i = 0; i < 4; ++i) for (int x : g[(size_t) i]) n += x > 0; assert (n == 4); }
+        apply (FnClear, g, 4); assert (g == Roll {});
+        assert (apply (FnInit, g, 4) == 16 && at (3, 0) == 4);
+        // Rotar con una nota larga: la de antes se recorta para no pisar la siguiente
+        for (auto& c : g) c.fill (0);
+        g[0][(size_t) F] = 12; g[2][(size_t) F] = 4;
+        fixOverlaps (g, 4); assert (g[0][(size_t) F] == 8);
 
-        // Funciones
-        arriba();                                      // 0 2 4 7
-        assert (apply (FnDuplicate, g, 4) == 8 && g[4].tone == 0 && g[7].tone == 7);
-        arriba();
-        assert (apply (FnMirror, g, 4) == 8 && g[4].tone == 7 && g[7].tone == 0);
-        arriba();
-        apply (FnRotateLeft, g, 4);  assert (g[0].tone == 2 && g[3].tone == 0);
-        apply (FnRotateRight, g, 4); assert (g[0].tone == 0 && g[3].tone == 7);
-        apply (FnReverse, g, 4);     assert (g[0].tone == 7 && g[3].tone == 0);
-        apply (FnAllShort, g, 4);    assert (g[2].len4 == 2);
-        { int sum = 0; apply (FnShuffle, g, 4, 7); for (int i = 0; i < 4; ++i) sum += g[(size_t) i].tone; assert (sum == 13); }
-        assert (apply (FnInit, g, 4) == 16 && g[3].tone == 0);
+        // Formato anterior -> piano roll
+        auto legacy = [] (bool on, int tone, int len4, int mod)
+        {
+            return (uint32_t) (on ? 1 : 0) | ((uint32_t) (tone + 32) << 1) | ((uint32_t) len4 << 8) | ((uint32_t) mod << 13) | 0x80000000u;
+        };
+        const auto lr = rollFromLegacy ({ legacy (true, 9, 4, 0), legacy (true, 0, 2, 0), legacy (false, 4, 4, 0),
+                                          legacy (true, 2, 4, ModOctUp), legacy (true, 5, 4, 0), legacy (true, 0, 4, ModChord),
+                                          1u | (4u << 1) | (4u << 8) });   // muy viejo: sin bit de version
+        assert (lr[0][(size_t) toneRow (9)] == 4 && lr[1][(size_t) toneRow (0)] == 2);
+        for (int x : lr[2]) assert (x == 0);
+        assert (lr[3][(size_t) toneRow (9)] == 4);   // 3ra +1 octava
+        assert (lr[4][(size_t) toneRow (4)] == 4);   // 6ta -> 5ta
+        assert (lr[5][(size_t) toneRow (0)] && lr[5][(size_t) toneRow (2)] && lr[5][(size_t) toneRow (4)]);
+        assert (lr[6][(size_t) toneRow (4)] == 4);
 
-        // Empaquetado
-        arp::Step x { true, 23, 9, ModDiv3 };
-        const arp::Step y = unpack (pack (x));
-        assert (y.on && y.tone == 23 && y.len4 == 9 && y.mod == ModDiv3);
-
-        // Lo que suena en un paso
-        Hit h[8];
-        const std::vector<int> chordNotes { 45, 52, 57, 60, 64 };
-        assert (hitsFor ({ true, 2, 4, ModNone }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].dur == 0.25);
-        assert (hitsFor ({ true, 2, 8, ModNone }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].dur == 0.5);     // ligado 2 pasos
-        assert (hitsFor ({ true, 2, 4, ModChord }, 60, chordNotes, 0.25, h, 8) == 5);
-        assert (hitsFor ({ true, 2, 4, ModDiv3 }, 60, chordNotes, 0.25, h, 8) == 3 && std::abs (h[2].start - 0.25 * 2 / 3) < 1e-9);
-        assert (hitsFor ({ true, 2, 4, ModOctUp }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].note == 72);
-        assert (hitsFor ({ true, 2, 4, ModLowest }, 60, chordNotes, 0.25, h, 8) == 1 && h[0].note == 45);
-        assert (hitsFor ({ false, 2, 4, ModNone }, 60, chordNotes, 0.25, h, 8) == 0);
-
-        // Notas del acorde segun el color
-        assert ((chordTones (Triada) == std::vector<int> { -7, -5, -3, 0, 2, 4, 7, 9, 11 }));
-        assert ((chordTones (Septima, 0, 7) == std::vector<int> { 0, 2, 4, 6, 7 }));
-        assert ((chordTones (Power, 0, 7) == std::vector<int> { 0, 4, 7 }));
-        assert ((chordTones (Novena, 0, 9) == std::vector<int> { 0, 1, 2, 4, 6, 7, 8, 9 }));
-        assert (! toneInChord (6, Triada) && toneInChord (13, Septima) && toneInChord (10, Add11) && toneInChord (-1, Septima));
-        assert (stepChordTone (2, 1, Triada) == 4 && stepChordTone (4, 1, Triada) == 7 && stepChordTone (0, -1, Triada) == -3);
-        assert (stepChordTone (11, 1, Triada) == 11 && stepChordTone (-7, -1, Triada) == -7);   // topes
-        assert (stepChordTone (3, 0, Triada) == 4);
-        // Solo notas del acorde: lo que no pertenece va a la mas cercana (empate: abajo)
-        assert (snapToChord (5, Triada) == 4 && snapToChord (6, Triada) == 7 && snapToChord (8, Triada) == 7);
-        assert (snapToChord (6, Septima) == 6 && snapToChord (8, Novena) == 8 && snapToChord (-1, Triada) == 0);
-        assert (snapToChord (2, Power) == 0 || snapToChord (2, Power) == 4);   // una nota fuera del acorde salta a la mas cercana de arriba
-
-        // Nombres
-        const std::string up = "\xe2\x86\x91", down = "\xe2\x86\x93";
-        assert (toneName (0) == "Fund" && toneName (2) == "3ra" && toneName (4) == "5ta" && toneName (6, Septima) == "7ma");
-        assert (toneName (7) == "Fund " + up && toneName (9) == "3ra " + up && toneName (11) == "5ta " + up);
-        assert (toneName (-7) == "Fund " + down && toneName (-5) == "3ra " + down && toneName (-3) == "5ta " + down);
-        assert (toneName (14) == "Fund " + up + up);
-        assert (toneName (2, Sus4) == "4ta" && toneName (9, Sus2) == "2da " + up && toneName (8) == "9na " + up && toneName (10) == "11na " + up);
-
-        // Una octava abajo: debajo del grave (con y sin notas comunes)
+        // Alturas: dos octavas abajo y arriba del grave (con y sin notas comunes)
         for (int ct = 0; ct < 2; ++ct)
         {
             Settings lo; lo.reg = 1; lo.commonTones = ct == 1;
             const int bass = pitchForTone (9, Menor, 3, lo, 0);
-            assert (pitchForTone (9, Menor, 3, lo, -7) == bass - 12);
-            assert (pitchForTone (9, Menor, 3, lo, -5) < bass && pitchForTone (9, Menor, 3, lo, -3) < bass);
-            assert (pitchForTone (9, Menor, 3, lo, 2) > bass);
+            for (int t : { 2, 4, 6 })
+            {
+                const int p0 = pitchForTone (9, Menor, 3, lo, t);
+                assert (p0 > bass && p0 < bass + 12);
+            }
         }
-        // Formato viejo de la grilla (sin el bit de version) se sigue leyendo
-        assert (unpack (1u | (9u << 1) | (4u << 8)).tone == 9);
-        assert (unpack (pack ({ true, -5, 4, ModNone })).tone == -5);
     }
 
     std::printf ("OK\n");
