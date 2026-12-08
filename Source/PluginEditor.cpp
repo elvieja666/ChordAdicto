@@ -17,7 +17,7 @@ namespace
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
     constexpr int leftColW = 130;
-    constexpr int sectionH = 124, arpH = 84 + 16 + 10 * 15 + 2, progH = 178;
+    constexpr int sectionH = 124, arpH = 84 + 146, progH = 178;
 
     juce::Colour rhythmColour (int r)
     {
@@ -134,97 +134,47 @@ void ChordPad::mouseUp (const juce::MouseEvent&)
 }
 
 // ============================================================================
-//  ArpStepGrid: piano roll del arpegio
+//  ArpStepGrid: arp por renglones
 // ============================================================================
-ArpStepGrid::ArpStepGrid (ChordAdictoProcessor& p) : proc (p)
+namespace
 {
-    scroll.setAutoHide (false);
-    scroll.addListener (this);
-    scroll.setColour (juce::ScrollBar::thumbColourId, dim.withAlpha (0.6f));
-    addAndMakeVisible (scroll);
+    // alto relativo de cada renglon
+    constexpr float laneWeights[] = { 22.0f, 24.0f, 50.0f, 34.0f };
+    const char* laneNames[] = { "Paso", "Nota", "Octava", "Largo" };
 }
 
-juce::Rectangle<float> ArpStepGrid::gridArea() const
+ArpStepGrid::ArpStepGrid (ChordAdictoProcessor& p) : proc (p) {}
+
+juce::Rectangle<float> ArpStepGrid::laneArea (int lane) const
 {
     auto r = getLocalBounds().toFloat();
     r.removeFromLeft (labelW);
-    r.removeFromTop (headerH);
-    r.removeFromRight (scrollW + 4.0f);
-    return r;
+    const float gap = 4.0f;
+    float total = 0.0f;
+    for (float w : laneWeights) total += w;
+    const float scale = (r.getHeight() - gap * (numLanes - 1)) / total;
+    float y = r.getY();
+    for (int i = 0; i < lane; ++i) y += laneWeights[i] * scale + gap;
+    return { r.getX(), y, r.getWidth(), laneWeights[lane] * scale };
 }
 
-float ArpStepGrid::colW() const     { return gridArea().getWidth() / (float) chord::arp::maxSteps; }
-int ArpStepGrid::visibleRows() const { return juce::jmax (1, (int) (gridArea().getHeight() / rowH)); }
-
-void ArpStepGrid::resized()
-{
-    const auto g = gridArea();
-    scroll.setBounds (juce::Rectangle<float> (g.getRight() + 3.0f, g.getY(), scrollW, g.getHeight()).toNearestInt());
-    scroll.setRangeLimits (0.0, (double) chord::arp::numRows());
-    // al arrancar: arriba la 3ra de una octava arriba, asi se ve de la 7ma ↓ a la 3ra ↑
-    static bool first = true; (void) first;
-    if (topRow == 0)
-        setTopRow (chord::arp::numRows() - 1 - chord::arp::toneRow (9));
-    else
-        setTopRow (topRow);
-}
-
-void ArpStepGrid::setTopRow (int r)
-{
-    topRow = juce::jlimit (0, juce::jmax (0, chord::arp::numRows() - visibleRows()), r);
-    scroll.setCurrentRange ((double) topRow, (double) visibleRows(), juce::dontSendNotification);
-    repaint();
-}
-
-void ArpStepGrid::scrollBarMoved (juce::ScrollBar*, double start)
-{
-    const int r = juce::roundToInt (start);
-    if (r != topRow) { topRow = r; repaint(); }
-}
-
-int ArpStepGrid::rowAtY (float y) const
-{
-    const auto g = gridArea();
-    if (y < g.getY() || y >= g.getY() + (float) visibleRows() * rowH) return -1;
-    const int fromTop = topRow + (int) ((y - g.getY()) / rowH);
-    const int row = chord::arp::numRows() - 1 - fromTop;
-    return row >= 0 && row < chord::arp::numRows() ? row : -1;
-}
-
-float ArpStepGrid::yOfRow (int row) const
-{
-    const int fromTop = chord::arp::numRows() - 1 - row;
-    return gridArea().getY() + (float) (fromTop - topRow) * rowH;
-}
+float ArpStepGrid::colW() const { return laneArea (0).getWidth() / (float) chord::arp::maxSteps; }
 
 int ArpStepGrid::stepAtX (float x) const
 {
-    const auto g = gridArea();
-    if (x < g.getX() || x >= g.getRight()) return -1;
-    return juce::jlimit (0, chord::arp::maxSteps - 1, (int) ((x - g.getX()) / colW()));
+    const auto a = laneArea (0);
+    if (x < a.getX() || x >= a.getRight()) return -1;
+    return juce::jlimit (0, chord::arp::maxSteps - 1, (int) ((x - a.getX()) / colW()));
 }
 
-int ArpStepGrid::noteCovering (int step, int row) const
+int ArpStepGrid::laneAtY (float y) const
 {
-    for (int j = step; j >= 0; --j)
-        if (const int l = proc.getArpCell (j, row))
-            return j * 4 + l > step * 4 ? j : -1;
+    for (int l = 0; l < numLanes; ++l)
+    {
+        const auto a = laneArea (l);
+        if (y >= a.getY() - 2.0f && y < a.getBottom() + 2.0f) return l;
+    }
     return -1;
-}
-
-int ArpStepGrid::roomUntil (int row, int fromStep, int ignoreStep) const
-{
-    for (int j = fromStep; j < chord::arp::maxSteps; ++j)
-        if (j != ignoreStep && proc.getArpCell (j, row) > 0) return j;
-    return chord::arp::maxSteps;
-}
-
-juce::Rectangle<float> ArpStepGrid::noteRect (int step, int row, int len4) const
-{
-    const auto g = gridArea();
-    const float x = g.getX() + (float) step * colW();
-    const float w = juce::jmin ((float) len4 / 4.0f * colW(), g.getRight() - x);
-    return { x + 1.0f, yOfRow (row) + 1.0f, juce::jmax (3.0f, w - 2.0f), rowH - 2.0f };
 }
 
 int ArpStepGrid::shownColour() const
@@ -239,200 +189,240 @@ void ArpStepGrid::paint (juce::Graphics& g)
     const int playing = now >= 0 ? (int) (now % len) : -1;
     const int degree = juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load());
     const int colour = shownColour();
-    const auto area = gridArea();
-    const int rows = visibleRows();
     const float cw = colW();
-    const float bottom = area.getY() + (float) rows * rowH;
 
-    // esquina: el acorde cuyo color se muestra
-    g.setColour (text);
-    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText (proc.chordNameAt (degree), juce::Rectangle<float> (0.0f, 0.0f, labelW - 4.0f, headerH),
-                juce::Justification::centredLeft);
+    // nombres de los renglones (y el acorde cuyo color se muestra)
+    for (int l = 0; l < numLanes; ++l)
+    {
+        const auto a = laneArea (l);
+        g.setColour (dim);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (laneNames[l], juce::Rectangle<float> (0.0f, a.getY(), labelW - 6.0f, a.getHeight()), juce::Justification::centredLeft);
+    }
+    {
+        const auto a = laneArea (LaneOctave);
+        g.setColour (text);
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.drawText (proc.chordNameAt (degree), juce::Rectangle<float> (0.0f, a.getBottom() - 16.0f, labelW - 6.0f, 16.0f),
+                    juce::Justification::centredLeft);
+    }
 
-    // numeros de paso
-    g.setFont (juce::FontOptions (9.5f));
     for (int i = 0; i < chord::arp::maxSteps; ++i)
     {
-        const juce::Rectangle<float> h (area.getX() + (float) i * cw, 0.0f, cw, headerH);
-        if (i == playing) { g.setColour (violet.withAlpha (0.5f)); g.fillRect (h.reduced (1.0f, 2.0f)); }
-        g.setColour (i < len ? (i % 4 == 0 ? text : dim) : dim.withAlpha (0.35f));
-        g.drawText (juce::String (i + 1), h, juce::Justification::centred);
-    }
+        const auto st = proc.getArpStep (i);
+        const bool inPattern = i < len;
+        const bool sounds = st.on && chord::arp::toneInColour (st.note, colour);
+        const float x = laneArea (0).getX() + (float) i * cw;
+        const float alpha = inPattern ? 1.0f : 0.3f;
+        const auto on = (sounds ? violet : dim).withMultipliedAlpha (alpha);
 
-    // filas
-    for (int v = 0; v < rows; ++v)
-    {
-        const int row = chord::arp::numRows() - 1 - (topRow + v);
-        if (row < 0) break;
-        const int tone = chord::arp::rowTone (row);
-        const bool inChord = chord::arp::toneInColour (tone, colour);
-        const bool isFund = chord::arp::toneDegree (tone) == 0;
-        const juce::Rectangle<float> r (area.getX(), area.getY() + (float) v * rowH, area.getWidth(), rowH);
-
-        g.setColour (inChord ? (isFund ? panel2.brighter (0.12f) : panel2) : bg.darker (0.15f));
-        g.fillRect (r);
-
-        g.setColour (inChord ? (isFund ? text : text.withAlpha (0.85f)) : dim.withAlpha (0.45f));
-        g.setFont (juce::FontOptions (10.5f, isFund ? juce::Font::bold : juce::Font::plain));
-        g.drawText (juce::String::fromUTF8 (chord::arp::toneName (tone, colour).c_str()),
-                    juce::Rectangle<float> (0.0f, r.getY(), labelW - 6.0f, rowH), juce::Justification::centredLeft);
-
-        g.setColour (bg.withAlpha (0.8f));
-        g.drawHorizontalLine ((int) r.getBottom() - 1, area.getX(), area.getRight());
-    }
-
-    // columnas: lineas, pasos fuera del patron, paso sonando
-    for (int i = 0; i <= chord::arp::maxSteps; ++i)
-    {
-        const float x = area.getX() + (float) i * cw;
-        g.setColour (i % 4 == 0 ? bg.brighter (0.25f) : bg.withAlpha (0.7f));
-        g.drawVerticalLine ((int) x, area.getY(), bottom);
-    }
-    if (playing >= 0)
-    {
-        g.setColour (text.withAlpha (0.07f));
-        g.fillRect (juce::Rectangle<float> (area.getX() + (float) playing * cw, area.getY(), cw, bottom - area.getY()));
-    }
-    if (len < chord::arp::maxSteps)
-    {
-        const float x = area.getX() + (float) len * cw;
-        g.setColour (bg.withAlpha (0.6f));
-        g.fillRect (juce::Rectangle<float> (x, area.getY(), area.getRight() - x, bottom - area.getY()));
-        g.setColour (violet.withAlpha (0.8f));
-        g.fillRect (juce::Rectangle<float> (x - 1.0f, area.getY(), 2.0f, bottom - area.getY()));
-    }
-
-    // notas
-    g.saveState();
-    g.reduceClipRegion (area.withBottom (bottom).toNearestInt());
-    for (int row = 0; row < chord::arp::numRows(); ++row)
-    {
-        const float y = yOfRow (row);
-        if (y + rowH < area.getY() || y > bottom) continue;
-        const bool inChord = chord::arp::toneInColour (chord::arp::rowTone (row), colour);
-        for (int i = 0; i < chord::arp::maxSteps; ++i)
-            if (const int l = proc.getArpCell (i, row))
-            {
-                const auto nr = noteRect (i, row, l);
-                const bool on = i < len && inChord;
-                const bool sounding = on && playing >= 0 && playing >= i && playing * 4 < i * 4 + l;
-                g.setColour (on ? (sounding ? violet.brighter (0.35f) : violet) : dim.withAlpha (0.35f));
-                g.fillRoundedRectangle (nr, 3.0f);
-                g.setColour (on ? juce::Colour (0xff1b1b1b).withAlpha (0.5f) : bg.withAlpha (0.6f));
-                g.drawRoundedRectangle (nr, 3.0f, 1.0f);
-                // agarradera del borde derecho
-                auto handle = nr; g.fillRect (handle.removeFromRight (3.0f).reduced (0.0f, 3.0f));
-            }
-    }
-    g.restoreState();
-}
-
-void ArpStepGrid::mouseMove (const juce::MouseEvent& e)
-{
-    const int row = rowAtY (e.position.y), step = stepAtX (e.position.x);
-    auto mc = juce::MouseCursor::NormalCursor;
-    if (row >= 0 && step >= 0)
-    {
-        const int start = noteCovering (step, row);
-        if (start >= 0)
+        // Paso
         {
-            const auto nr = noteRect (start, row, proc.getArpCell (start, row));
-            mc = e.position.x > nr.getRight() - 6.0f ? juce::MouseCursor::LeftRightResizeCursor
-                                                         : juce::MouseCursor::DraggingHandCursor;
+            auto c = juce::Rectangle<float> (x, laneArea (LaneStep).getY(), cw, laneArea (LaneStep).getHeight()).reduced (1.5f, 0.0f);
+            g.setColour (st.on ? on : panel2.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (c, 3.0f);
+            if (i == playing) { g.setColour (text); g.drawRoundedRectangle (c.reduced (0.5f), 3.0f, 1.5f); }
+            g.setColour (st.on ? juce::Colour (0xff16161c).withMultipliedAlpha (alpha) : dim.withMultipliedAlpha (alpha));
+            g.setFont (juce::FontOptions (10.0f, (i % 4 == 0) ? juce::Font::bold : juce::Font::plain));
+            g.drawText (juce::String (i + 1), c, juce::Justification::centred);
+        }
+        // Nota
+        {
+            auto c = juce::Rectangle<float> (x, laneArea (LaneNote).getY(), cw, laneArea (LaneNote).getHeight()).reduced (1.5f, 0.0f);
+            g.setColour (panel2.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (c, 3.0f);
+            if (st.on)
+            {
+                g.setColour (on.withMultipliedAlpha (0.35f));
+                g.fillRoundedRectangle (c, 3.0f);
+                g.setColour ((sounds ? text : dim).withMultipliedAlpha (alpha));
+                g.setFont (juce::FontOptions (cw < 26.0f ? 9.0f : 10.0f));
+                g.drawFittedText (juce::String::fromUTF8 (chord::arp::toneName (st.note, colour).c_str()),
+                                  c.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+            }
+        }
+        // Octava: una barrita a la altura de la octava (-2 abajo, +2 arriba)
+        {
+            const auto a = laneArea (LaneOctave);
+            auto c = juce::Rectangle<float> (x, a.getY(), cw, a.getHeight()).reduced (1.5f, 0.0f);
+            g.setColour (panel2.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (c, 3.0f);
+            g.setColour (bg.withMultipliedAlpha (alpha));
+            g.drawHorizontalLine ((int) c.getCentreY(), c.getX() + 2.0f, c.getRight() - 2.0f);
+            if (st.on)
+            {
+                const float h = c.getHeight() / 5.0f;
+                const float y = c.getY() + (float) (2 - st.octave) * h;
+                g.setColour (on);
+                g.fillRoundedRectangle (juce::Rectangle<float> (c.getX() + 2.0f, y + 1.0f, c.getWidth() - 4.0f, h - 2.0f), 2.0f);
+                if (st.octave != 0)
+                {
+                    g.setColour (text.withMultipliedAlpha (alpha * 0.8f));
+                    g.setFont (juce::FontOptions (9.0f));
+                    g.drawText ((st.octave > 0 ? "+" : "") + juce::String (st.octave),
+                                juce::Rectangle<float> (c.getX(), st.octave > 0 ? y + h : y - h, c.getWidth(), h),
+                                juce::Justification::centred);
+                }
+            }
+        }
+        // Largo: barra desde abajo (ligado = llena y une con el siguiente)
+        {
+            const auto a = laneArea (LaneLength);
+            auto c = juce::Rectangle<float> (x, a.getY(), cw, a.getHeight()).reduced (1.5f, 0.0f);
+            g.setColour (panel2.withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (c, 3.0f);
+            if (st.on)
+            {
+                const float frac = (float) st.len / (float) chord::arp::lenLegato;
+                auto bar = c.reduced (2.0f, 2.0f);
+                bar = bar.removeFromBottom (bar.getHeight() * frac);
+                if (st.len == chord::arp::lenLegato) bar = bar.withRight (bar.getRight() + 5.0f);
+                g.setColour (on.withMultipliedAlpha (0.75f));
+                g.fillRoundedRectangle (bar, 2.0f);
+            }
         }
     }
-    setMouseCursor (mc);
+
+    // fin del patron
+    if (len < chord::arp::maxSteps)
+    {
+        const float x = laneArea (0).getX() + (float) len * cw;
+        g.setColour (violet.withAlpha (0.8f));
+        g.fillRect (juce::Rectangle<float> (x - 1.0f, laneArea (0).getY(), 2.0f, laneArea (numLanes - 1).getBottom() - laneArea (0).getY()));
+    }
+}
+
+void ArpStepGrid::setFromY (int lane, int step, float y)
+{
+    auto st = proc.getArpStep (step);
+    const auto a = laneArea (lane);
+    const float t = juce::jlimit (0.0f, 0.999f, (a.getBottom() - y) / a.getHeight());   // 0 abajo, 1 arriba
+    if (lane == LaneOctave)       st.octave = (int) (t * 5.0f) - 2;
+    else if (lane == LaneLength)  st.len = 1 + (int) (t * (float) chord::arp::lenLegato);
+    else return;
+    st.on = true;
+    if (step >= proc.arpLength()) proc.setArpLength (step + 1);
+    if (st != proc.getArpStep (step)) { proc.setArpStep (step, st); repaint(); }
+}
+
+void ArpStepGrid::showNoteMenu (int step)
+{
+    const int colour = shownColour();
+    const auto cur = proc.getArpStep (step);
+    juce::PopupMenu m;
+    m.addSectionHeader ("Notas de " + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())));
+    for (int d : chord::arp::colourNotes (colour))
+        m.addItem (1 + d, juce::String::fromUTF8 (chord::arp::toneName (d, colour).c_str()), true, cur.on && cur.note == d);
+    m.addSeparator();
+    m.addItem (100, "Apagar el paso", cur.on);
+    m.addItem (101, juce::CharPointer_UTF8 ("Terminar el patr\xc3\xb3n ac\xc3\xa1"), true, step + 1 == proc.arpLength());
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+        [safe = juce::Component::SafePointer<ArpStepGrid> (this), step] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            auto st = safe->proc.getArpStep (step);
+            if (r == 100)      st.on = false;
+            else if (r == 101) { safe->proc.setArpLength (step + 1); safe->repaint(); return; }
+            else               { st.note = r - 1; st.on = true; }
+            safe->proc.setArpStep (step, st);
+            if (st.on && step >= safe->proc.arpLength()) safe->proc.setArpLength (step + 1);
+            safe->repaint();
+        });
 }
 
 void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
 {
-    mode = Mode::None;
-    changed = created = false;
-    const int row = rowAtY (e.position.y), step = stepAtX (e.position.x);
-    if (row < 0 || step < 0) return;
+    dragLane = laneAtY (e.position.y);
+    dragStep = stepAtX (e.position.x);
+    if (dragLane < 0 || dragStep < 0) { dragLane = -1; return; }
 
-    const int start = noteCovering (step, row);
-    if (e.mods.isPopupMenu())   // click derecho: borrar
+    if (e.mods.isPopupMenu()) { showNoteMenu (dragStep); dragLane = -1; return; }
+
+    auto st = proc.getArpStep (dragStep);
+    switch (dragLane)
     {
-        if (start >= 0) { proc.setArpCell (start, row, 0); repaint(); }
-        return;
+        case LaneStep:
+            paintOn = ! st.on;
+            st.on = paintOn;
+            proc.setArpStep (dragStep, st);
+            if (paintOn && dragStep >= proc.arpLength()) proc.setArpLength (dragStep + 1);
+            break;
+        case LaneNote:
+        {
+            const auto notes = chord::arp::colourNotes (shownColour());
+            auto it = std::find (notes.begin(), notes.end(), st.note);
+            dragStartIndex = it == notes.end() ? 0 : (int) (it - notes.begin());
+            dragStartY = e.position.y;
+            if (! st.on)
+            {
+                st.on = true;
+                if (it == notes.end()) st.note = notes.front();
+                proc.setArpStep (dragStep, st);
+                if (dragStep >= proc.arpLength()) proc.setArpLength (dragStep + 1);
+            }
+            break;
+        }
+        default:
+            setFromY (dragLane, dragStep, e.position.y);
+            break;
     }
-
-    if (start >= 0)
-    {
-        noteStep = start; noteRow = row; noteLen4 = proc.getArpCell (start, row);
-        const auto nr = noteRect (start, row, noteLen4);
-        mode = e.position.x > nr.getRight() - 6.0f ? Mode::Resize : Mode::Move;
-        grabOffset = step - start;
-        return;
-    }
-
-    // nueva nota, con el ultimo largo usado (sin pisar la siguiente de la fila)
-    const int room = roomUntil (row, step + 1, -1) - step;
-    noteStep = step; noteRow = row;
-    noteLen4 = juce::jmax (1, juce::jmin (lastLen4, room * 4));
-    proc.setArpCell (step, row, noteLen4);
-    if (step >= proc.arpLength()) proc.setArpLength (step + 1);   // poner una nota fuera del patron lo alarga
-    mode = Mode::Resize;
-    created = changed = true;
     repaint();
 }
 
 void ArpStepGrid::mouseDrag (const juce::MouseEvent& e)
 {
-    if (mode == Mode::None) return;
-    const auto area = gridArea();
+    if (dragLane < 0) return;
+    const int step = stepAtX (juce::jlimit (laneArea (0).getX(), laneArea (0).getRight() - 1.0f, e.position.x));
 
-    if (mode == Mode::Resize)
+    switch (dragLane)
     {
-        // el final de la nota va al borde de paso mas cercano al mouse
-        const int endStep = juce::jlimit (noteStep + 1, chord::arp::maxSteps,
-                                          juce::roundToInt ((e.position.x - area.getX()) / colW()));
-        const int maxEnd = roomUntil (noteRow, noteStep + 1, -1);
-        const int len4 = (juce::jmin (endStep, maxEnd) - noteStep) * 4;
-        if (! created && len4 == noteLen4 && ! changed) return;
-        if (len4 != proc.getArpCell (noteStep, noteRow)) { proc.setArpCell (noteStep, noteRow, len4); changed = true; repaint(); }
-        if (changed) lastLen4 = len4;
-        return;
+        case LaneStep:   // pintar prendido/apagado
+            if (step >= 0 && proc.getArpStep (step).on != paintOn)
+            {
+                auto st = proc.getArpStep (step);
+                st.on = paintOn;
+                proc.setArpStep (step, st);
+                if (paintOn && step >= proc.arpLength()) proc.setArpLength (step + 1);
+                repaint();
+            }
+            break;
+        case LaneNote:   // arrastrar arriba/abajo recorre las notas del color
+        {
+            const auto notes = chord::arp::colourNotes (shownColour());
+            const int idx = juce::jlimit (0, (int) notes.size() - 1,
+                                          dragStartIndex + (int) std::round ((dragStartY - e.position.y) / 12.0f));
+            auto st = proc.getArpStep (dragStep);
+            if (st.note != notes[(size_t) idx]) { st.note = notes[(size_t) idx]; proc.setArpStep (dragStep, st); repaint(); }
+            break;
+        }
+        default:         // octava y largo: se dibujan arrastrando
+            if (step >= 0) setFromY (dragLane, step, e.position.y);
+            break;
     }
+}
 
-    // mover
-    const int row = rowAtY (juce::jlimit (area.getY(), area.getY() + (float) visibleRows() * rowH - 1.0f, e.position.y));
-    const int step = stepAtX (juce::jlimit (area.getX(), area.getRight() - 1.0f, e.position.x));
-    if (row < 0 || step < 0) return;
-    const int newStep = juce::jlimit (0, chord::arp::maxSteps - 1, step - grabOffset);
-    if (newStep == noteStep && row == noteRow) return;
+void ArpStepGrid::mouseUp (const juce::MouseEvent&) { dragLane = -1; }
 
-    // lugar libre en la fila de destino (la nota se acorta si no entra)
-    proc.setArpCell (noteStep, noteRow, 0);
-    if (noteCovering (newStep, row) >= 0)
+void ArpStepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const int step = stepAtX (e.position.x);
+    const int lane = laneAtY (e.position.y);
+    if (step < 0 || lane < 0 || std::abs (w.deltaY) < 1.0e-6f) return;
+    auto st = proc.getArpStep (step);
+    const int dir = w.deltaY > 0 ? 1 : -1;
+    if (lane == LaneNote)
     {
-        proc.setArpCell (noteStep, noteRow, noteLen4);   // ocupado: queda donde estaba
-        return;
+        const auto notes = chord::arp::colourNotes (shownColour());
+        auto it = std::find (notes.begin(), notes.end(), st.note);
+        const int idx = it == notes.end() ? 0 : juce::jlimit (0, (int) notes.size() - 1, (int) (it - notes.begin()) + dir);
+        st.note = notes[(size_t) idx];
     }
-    const int room = roomUntil (row, newStep + 1, -1) - newStep;
-    proc.setArpCell (newStep, row, juce::jmin (noteLen4, room * 4));
-    if (newStep >= proc.arpLength()) proc.setArpLength (newStep + 1);
-    noteStep = newStep; noteRow = row;
-    changed = true;
+    else if (lane == LaneOctave) st.octave = juce::jlimit (-2, 2, st.octave + dir);
+    else if (lane == LaneLength) st.len = juce::jlimit (1, chord::arp::lenLegato, st.len + dir);
+    else return;
+    st.on = true;
+    proc.setArpStep (step, st);
     repaint();
-}
-
-void ArpStepGrid::mouseUp (const juce::MouseEvent&)
-{
-    if (mode == Mode::Move && ! changed)   // click sobre una nota sin moverla: se borra
-    {
-        proc.setArpCell (noteStep, noteRow, 0);
-        repaint();
-    }
-    mode = Mode::None;
-}
-
-void ArpStepGrid::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
-{
-    if (std::abs (w.deltaY) < 1.0e-6f) return;
-    setTopRow (topRow + (w.deltaY > 0 ? -1 : 1) * juce::jmax (1, juce::roundToInt (std::abs (w.deltaY) * 6.0f)));
 }
 
 // ============================================================================
@@ -699,10 +689,10 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     toggle ("progPlay", "Tocar con el proyecto");
     addAndMakeVisible (strip);
     addAndMakeVisible (arpGrid);
-    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Click en un casillero vac\xc3\xado: poner una nota (arrastr\xc3\xa1 a la derecha para alargarla). "
-                                                "Click sobre una nota: sacarla. Arrastrar una nota: moverla. Borde derecho: estirarla. "
-                                                "Click derecho: borrar. Rueda: ver m\xc3\xa1s arriba o m\xc3\xa1s abajo. "
-                                                "Las filas oscuras no las tiene el color del acorde y no suenan."));
+    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Paso: click para prender o apagar (arrastr\xc3\xa1 para varios). "
+                                                "Nota: arrastr\xc3\xa1 arriba/abajo o click derecho para elegir entre las notas del acorde. "
+                                                "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
+                                                "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
 
     recordBtn.setClickingTogglesState (true);
     recordBtn.setColour (juce::TextButton::buttonOnColourId, red);

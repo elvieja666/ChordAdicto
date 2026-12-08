@@ -973,6 +973,145 @@ namespace arp
         return r;
     }
 
+    // =======================================================================
+    //  Arpegiador por renglones (tipo Spire / Electrax): cada paso tiene
+    //  Paso (prendido/apagado), Nota (Fund, 9na, 3ra, 11na, 5ta, 7ma),
+    //  Octava (-2..+2) y Largo (25%, 50%, 75%, 100% o ligado al siguiente).
+    // =======================================================================
+    constexpr int lenLegato = 5;   // largo "ligado": dura hasta el proximo paso prendido
+    struct LaneStep
+    {
+        bool on = true;
+        int note = 0;      // grado dentro del acorde: 0 Fund, 1 9na/2da, 2 3ra, 3 11na/4ta, 4 5ta, 6 7ma
+        int octave = 0;    // -2..+2
+        int len = 4;       // 1..4 cuartos de paso, 5 = ligado
+        bool operator== (const LaneStep& o) const { return on == o.on && note == o.note && octave == o.octave && len == o.len; }
+        bool operator!= (const LaneStep& o) const { return ! (*this == o); }
+    };
+    using Lanes = std::array<LaneStep, maxSteps>;
+
+    inline const std::vector<int>& laneNotes() { static const std::vector<int> n { 0, 1, 2, 3, 4, 6 }; return n; }
+    inline int laneTone (const LaneStep& st) { return st.note + 7 * st.octave; }
+
+    inline LaneStep sanitize (LaneStep st)
+    {
+        if (st.note < 0 || st.note > 6 || st.note == 5) st.note = st.note == 5 ? 4 : 0;
+        st.octave = std::clamp (st.octave, -2, 2);
+        st.len = std::clamp (st.len, 1, lenLegato);
+        return st;
+    }
+
+    inline int defaultLanes (Lanes& l)   // 16 pasos en la fundamental
+    {
+        for (int i = 0; i < maxSteps; ++i) l[(size_t) i] = LaneStep { i < 16, 0, 0, 4 };
+        return 16;
+    }
+
+    // Notas del color en orden (para recorrerlas arrastrando)
+    inline std::vector<int> colourNotes (int colour)
+    {
+        std::vector<int> v;
+        for (int d : laneNotes()) if (toneInColour (d, colour)) v.push_back (d);
+        return v;
+    }
+
+    inline int applyLanes (int fn, Lanes& g, int len, unsigned seed = 1)
+    {
+        len = std::clamp (len, 1, maxSteps);
+        switch (fn)
+        {
+            case FnDuplicate:
+            {
+                const int n = std::min (len * 2, maxSteps);
+                for (int i = len; i < n; ++i) g[(size_t) i] = g[(size_t) (i - len)];
+                return n;
+            }
+            case FnMirror:
+            {
+                const int n = std::min (len * 2, maxSteps);
+                for (int i = len; i < n; ++i) g[(size_t) i] = g[(size_t) (2 * len - 1 - i)];
+                return n;
+            }
+            case FnRotateLeft:  std::rotate (g.begin(), g.begin() + 1, g.begin() + len);       return len;
+            case FnRotateRight: std::rotate (g.begin(), g.begin() + len - 1, g.begin() + len); return len;
+            case FnReverse:     std::reverse (g.begin(), g.begin() + len);                     return len;
+            case FnShuffle:
+            {
+                unsigned x = seed ? seed : 1u;
+                for (int i = len - 1; i > 0; --i)
+                {
+                    x = x * 1664525u + 1013904223u;
+                    std::swap (g[(size_t) i], g[(size_t) ((x >> 16) % (unsigned) (i + 1))]);
+                }
+                return len;
+            }
+            case FnAllLegato: for (int i = 0; i < len; ++i) g[(size_t) i].len = lenLegato; return len;
+            case FnAllShort:  for (int i = 0; i < len; ++i) g[(size_t) i].len = 2;         return len;
+            case FnOctaveUp: case FnOctaveDown:
+            {
+                const int d = fn == FnOctaveUp ? 1 : -1;
+                for (int i = 0; i < len; ++i)
+                    if (g[(size_t) i].on && std::abs (g[(size_t) i].octave + d) > 2) return len;   // no entra: no se mueve
+                for (int i = 0; i < len; ++i) if (g[(size_t) i].on) g[(size_t) i].octave += d;
+                return len;
+            }
+            case FnClear: for (auto& st : g) st.on = false; return len;
+            case FnInit:
+            default:      return defaultLanes (g);
+        }
+    }
+
+    // Texto <-> renglones ("on:nota:octava:largo,..." para los 32 pasos)
+    inline std::string lanesToString (const Lanes& l)
+    {
+        std::string out;
+        for (int i = 0; i < maxSteps; ++i)
+        {
+            const auto& st = l[(size_t) i];
+            if (i) out += ",";
+            out += std::to_string (st.on ? 1 : 0) + ":" + std::to_string (st.note) + ":"
+                 + std::to_string (st.octave) + ":" + std::to_string (st.len);
+        }
+        return out;
+    }
+
+    inline Lanes lanesFromString (const std::string& s)
+    {
+        Lanes l {};
+        for (auto& st : l) st = LaneStep { false, 0, 0, 4 };
+        size_t pos = 0;
+        int i = 0;
+        while (pos <= s.size() && i < maxSteps && ! s.empty())
+        {
+            size_t end = s.find (',', pos);
+            if (end == std::string::npos) end = s.size();
+            int on = 0, note = 0, oct = 0, len = 4;
+            if (std::sscanf (s.substr (pos, end - pos).c_str(), "%d:%d:%d:%d", &on, &note, &oct, &len) == 4)
+                l[(size_t) i] = sanitize ({ on != 0, note, oct, len });
+            ++i;
+            pos = end + 1;
+        }
+        return l;
+    }
+
+    // Piano roll (version anterior) -> renglones: en cada paso queda la nota mas aguda
+    inline Lanes lanesFromRoll (const Roll& r)
+    {
+        Lanes l {};
+        for (int i = 0; i < maxSteps; ++i)
+        {
+            l[(size_t) i] = LaneStep { false, 0, 0, 4 };
+            for (int row = numRows() - 1; row >= 0; --row)
+                if (const int len4 = r[(size_t) i][(size_t) row])
+                {
+                    const int tone = rowTone (row);
+                    l[(size_t) i] = sanitize ({ true, toneDegree (tone), toneOctave (tone), len4 > 4 ? lenLegato : len4 });
+                    break;
+                }
+        }
+        return l;
+    }
+
     // Velocidades del arpegiador (en negras por paso)
     inline const std::vector<std::pair<const char*, double>>& rates()
     {

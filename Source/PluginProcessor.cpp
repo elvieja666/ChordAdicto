@@ -97,11 +97,9 @@ ChordAdictoProcessor::ChordAdictoProcessor()
     for (auto& s : slotStyle) s.store (-1);
     raw.reserve (2048);
 
-    chord::arp::Roll r {};
-    chord::arp::defaultRoll (r);
-    for (int i = 0; i < chord::arp::maxSteps; ++i)
-        for (int row = 0; row < chord::arp::maxRows; ++row)
-            cell (i, row) = r[(size_t) i][(size_t) row];
+    chord::arp::Lanes l {};
+    chord::arp::defaultLanes (l);
+    loadLanes (l);
 }
 
 // ============================================================================
@@ -445,14 +443,18 @@ std::vector<int> ChordAdictoProcessor::voiceFor (const Settings& s, int degree, 
     return notes;
 }
 
-// Notas de un paso del arp (en negras desde el inicio del paso): todas las filas prendidas
-// de esa columna que el color del acorde tiene; las demas no suenan.
+// Nota de un paso del arp (en negras desde el inicio del paso). Si el color del acorde
+// no tiene esa nota, el paso no suena.
 int ChordAdictoProcessor::arpHits (const Settings& s, int degree, int colour, int place, const std::vector<int>&,
                                    long long k, chord::arp::Hit* out, int maxOut) const
 {
     if (k < 0) k = 0;
+    if (maxOut < 1) return 0;
     const int len = s.arpSteps;
     const int col = (int) (k % len);
+    const auto st = getArpStep (col);
+    if (! st.on || ! chord::arp::toneInColour (st.note, colour)) return 0;
+
     const int octaveShift = 12 * (int) ((k / len) % s.arpOctaves);   // Octavas: cada vuelta, una octava mas arriba
 
     // El arp sigue el renglon Registro del acorde
@@ -460,28 +462,27 @@ int ChordAdictoProcessor::arpHits (const Settings& s, int degree, int colour, in
     as.fold = isVoiceLeading (place);          // grave cerca del i
     as.commonTones = isVoiceLeading (place);   // notas de arriba cerca de las del i
 
-    int n = 0;
-    for (int row = 0; row < chord::arp::numRows() && n < maxOut; ++row)
+    const int pitch = chord::arp::pitchForTone (s.key, s.scale, degree, as, st.note)
+                    + 12 * st.octave + placementShift (place) + octaveShift;
+    if (pitch < 0 || pitch > 127) return 0;
+
+    double dur = s.arpStepBeats * st.len / 4.0;
+    if (st.len == chord::arp::lenLegato)   // ligado: hasta el proximo paso prendido (un poquito mas, para que pegue)
     {
-        const int l = cell (col, row).load();
-        if (l == 0) continue;
-        const int tone = chord::arp::rowTone (row);
-        if (! chord::arp::toneInColour (tone, colour)) continue;
-        const int oct = chord::arp::toneOctave (tone);
-        const int pitch = chord::arp::pitchForTone (s.key, s.scale, degree, as, chord::arp::toneDegree (tone))
-                        + 12 * oct + placementShift (place) + octaveShift;
-        if (pitch < 0 || pitch > 127) continue;
-        out[n++] = { pitch, 0.0, s.arpStepBeats * l / 4.0 };
+        int dist = 1;
+        while (dist < len && ! getArpStep ((col + dist) % len).on) ++dist;
+        dur = s.arpStepBeats * (dist + 0.05);
     }
-    return n;
+    out[0] = { pitch, 0.0, dur };
+    return 1;
 }
 
 // Programa las notas del paso k; las que empiezan antes de 'fromPpq' arrancan en 'fromPpq'
 void ChordAdictoProcessor::queueArpStep (ActiveChord& c, const Settings& s, long long k, double fromPpq)
 {
     std::vector<int> chordNotes (c.notes.begin(), c.notes.begin() + c.numNotes);
-    chord::arp::Hit hits[chord::arp::maxRows];
-    const int n = arpHits (s, c.degree, c.colour, c.placement, chordNotes, k, hits, chord::arp::maxRows);
+    chord::arp::Hit hits[2];
+    const int n = arpHits (s, c.degree, c.colour, c.placement, chordNotes, k, hits, 2);
     const double stepStart = (double) k * s.arpStepBeats;
     arpStepNow = k;
     arpDegree = c.degree;
@@ -811,33 +812,45 @@ bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
 }
 
 // ---- Grilla del arpegiador (interfaz) -----------------------------------------
-int ChordAdictoProcessor::getArpCell (int step, int row) const
+uint32_t ChordAdictoProcessor::packStep (const chord::arp::LaneStep& st)
 {
-    if (step < 0 || step >= chord::arp::maxSteps || row < 0 || row >= chord::arp::numRows()) return 0;
-    return cell (step, row).load();
+    const auto v = chord::arp::sanitize (st);
+    return (v.on ? 1u : 0u) | ((uint32_t) v.note << 1) | ((uint32_t) (v.octave + 2) << 4) | ((uint32_t) v.len << 7);
 }
 
-void ChordAdictoProcessor::setArpCell (int step, int row, int len4)
+chord::arp::LaneStep ChordAdictoProcessor::unpackStep (uint32_t v)
 {
-    if (step < 0 || step >= chord::arp::maxSteps || row < 0 || row >= chord::arp::numRows()) return;
-    cell (step, row) = (uint8_t) juce::jlimit (0, chord::arp::maxLen4, len4);
+    return chord::arp::sanitize ({ (v & 1u) != 0, (int) ((v >> 1) & 7u), (int) ((v >> 4) & 7u) - 2, (int) ((v >> 7) & 7u) });
+}
+
+void ChordAdictoProcessor::loadLanes (const chord::arp::Lanes& l)
+{
+    for (int i = 0; i < chord::arp::maxSteps; ++i) arpLaneSteps[(size_t) i] = packStep (l[(size_t) i]);
+}
+
+chord::arp::LaneStep ChordAdictoProcessor::getArpStep (int step) const
+{
+    if (step < 0 || step >= chord::arp::maxSteps) return { false, 0, 0, 4 };
+    return unpackStep (arpLaneSteps[(size_t) step].load());
+}
+
+void ChordAdictoProcessor::setArpStep (int step, const chord::arp::LaneStep& st)
+{
+    if (step < 0 || step >= chord::arp::maxSteps) return;
+    arpLaneSteps[(size_t) step] = packStep (st);
     ++arpGridVersion;
 }
 
-chord::arp::Roll ChordAdictoProcessor::getArpRoll() const
+chord::arp::Lanes ChordAdictoProcessor::getArpLanes() const
 {
-    chord::arp::Roll r {};
-    for (int i = 0; i < chord::arp::maxSteps; ++i)
-        for (int row = 0; row < chord::arp::maxRows; ++row)
-            r[(size_t) i][(size_t) row] = cell (i, row).load();
-    return r;
+    chord::arp::Lanes l {};
+    for (int i = 0; i < chord::arp::maxSteps; ++i) l[(size_t) i] = getArpStep (i);
+    return l;
 }
 
-void ChordAdictoProcessor::setArpRoll (const chord::arp::Roll& r, int length)
+void ChordAdictoProcessor::setArpLanes (const chord::arp::Lanes& l, int length)
 {
-    for (int i = 0; i < chord::arp::maxSteps; ++i)
-        for (int row = 0; row < chord::arp::maxRows; ++row)
-            cell (i, row) = r[(size_t) i][(size_t) row];
+    loadLanes (l);
     setArpLength (length);
 }
 
@@ -856,9 +869,9 @@ void ChordAdictoProcessor::setArpLength (int len)
 
 void ChordAdictoProcessor::arpApply (int function)
 {
-    auto g = getArpRoll();
-    const int len = chord::arp::apply (function, g, arpLength(), (unsigned) juce::Time::getMillisecondCounter());
-    setArpRoll (g, len);
+    auto g = getArpLanes();
+    const int len = chord::arp::applyLanes (function, g, arpLength(), (unsigned) juce::Time::getMillisecondCounter());
+    setArpLanes (g, len);
 }
 
 // ---- Presets del arp ------------------------------------------------------------
@@ -906,15 +919,13 @@ bool ChordAdictoProcessor::saveArpPreset (const juce::String& name)
     if (juce::File::createLegalFileName (name.trim()).isEmpty()) return false;
     const auto s = readSettings();
     juce::XmlElement xml ("ChordAdictoArp");
-    xml.setAttribute ("version", 2);   // 2 = piano roll
+    xml.setAttribute ("version", 3);   // 3 = renglones (paso, nota, octava, largo)
     xml.setAttribute ("steps", s.arpSteps);
     xml.setAttribute ("rate", (int) apvts.getRawParameterValue ("arpRate")->load());
     xml.setAttribute ("octaves", s.arpOctaves);
     // el color con el que se armo (el del acorde que muestra el piano roll): al cargarlo se aplica a los 7 pads
     xml.setAttribute ("colour", s.colour[(size_t) juce::jlimit (0, numDegrees - 1, arpDegree.load())]);
-    auto roll = getArpRoll();
-    for (int i = s.arpSteps; i < chord::arp::maxSteps; ++i) roll[(size_t) i].fill (0);   // solo los pasos del patron
-    xml.setAttribute ("roll", juce::String (chord::arp::rollToString (roll)));
+    xml.setAttribute ("lanes", juce::String (chord::arp::lanesToString (getArpLanes())));
 
     const auto f = arpPresetFile (name);
     if (! f.getParentDirectory().createDirectory()) return false;
@@ -928,9 +939,17 @@ bool ChordAdictoProcessor::loadArpPreset (const juce::String& name)
     const auto xml = juce::XmlDocument::parse (arpPresetFile (name));
     if (xml == nullptr || ! xml->hasTagName ("ChordAdictoArp")) return false;
 
+    chord::arp::Lanes lanes {};
     chord::arp::Roll roll {};
+    bool fromRoll = true;
     int length = 16;
-    if (xml->hasAttribute ("roll"))
+    if (xml->hasAttribute ("lanes"))
+    {
+        lanes = chord::arp::lanesFromString (xml->getStringAttribute ("lanes").toStdString());
+        length = xml->getIntAttribute ("steps", 16);
+        fromRoll = false;
+    }
+    else if (xml->hasAttribute ("roll"))   // preset del piano roll
     {
         roll = chord::arp::rollFromString (xml->getStringAttribute ("roll").toStdString());
         length = xml->getIntAttribute ("steps", 16);
@@ -945,6 +964,7 @@ bool ChordAdictoProcessor::loadArpPreset (const juce::String& name)
         length = xml->getIntAttribute ("steps", grid.size());
     }
     length = juce::jlimit (1, chord::arp::maxSteps, length);
+    if (fromRoll) lanes = chord::arp::lanesFromRoll (roll);
 
     auto setPlain = [this] (const char* id, float v)
     {
@@ -957,7 +977,7 @@ bool ChordAdictoProcessor::loadArpPreset (const juce::String& name)
     };
     setPlain ("arpRate", (float) juce::jlimit (0, (int) chord::arp::rates().size() - 1, xml->getIntAttribute ("rate", 2)));
     setPlain ("arpOctaves", (float) juce::jlimit (1, 4, xml->getIntAttribute ("octaves", 1)));
-    setArpRoll (roll, length);
+    setArpLanes (lanes, length);
     if (xml->hasAttribute ("colour"))
     {
         const int colour = juce::jlimit (0, chord::numColours - 1, xml->getIntAttribute ("colour"));
@@ -995,7 +1015,7 @@ void ChordAdictoProcessor::getStateInformation (juce::MemoryBlock& dest)
     for (auto& st : slotStyle) styles.add (juce::String (st.load()));
     state.setProperty ("progStyle", styles.joinIntoString (","), nullptr);
     state.setProperty ("cursor", cursorSlot.load(), nullptr);
-    state.setProperty ("arpRoll", juce::String (chord::arp::rollToString (getArpRoll())), nullptr);
+    state.setProperty ("arpLanes", juce::String (chord::arp::lanesToString (getArpLanes())), nullptr);
     state.setProperty ("arpPreset", arpPresetName, nullptr);
     state.setProperty ("rhythmVersion", 2, nullptr);   // 2 = sin Stab (Sostenido, Strum, Arpegio)
     if (auto xml = state.createXml())
@@ -1016,22 +1036,18 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
         for (int i = 0; i < maxSlots; ++i)
             slotStyle[(size_t) i] = i < styles.size() ? styles[i].getIntValue() : -1;
         cursorSlot = juce::jlimit (0, maxSlots - 1, (int) state.getProperty ("cursor", 0));
-        if (state.hasProperty ("arpRoll"))
-        {
-            const auto r = chord::arp::rollFromString (state.getProperty ("arpRoll").toString().toStdString());
-            for (int i = 0; i < chord::arp::maxSteps; ++i)
-                for (int row = 0; row < chord::arp::maxRows; ++row) cell (i, row) = r[(size_t) i][(size_t) row];
-        }
-        else   // sesion del formato anterior (un tono por paso)
+        if (state.hasProperty ("arpLanes"))
+            loadLanes (chord::arp::lanesFromString (state.getProperty ("arpLanes").toString().toStdString()));
+        else if (state.hasProperty ("arpRoll"))   // sesion del piano roll
+            loadLanes (chord::arp::lanesFromRoll (chord::arp::rollFromString (state.getProperty ("arpRoll").toString().toStdString())));
+        else   // sesion de la grilla original (un tono por paso)
         {
             const auto grid = juce::StringArray::fromTokens (state.getProperty ("arpGrid").toString(), ",", "");
             if (grid.size() == chord::arp::maxSteps)
             {
                 std::vector<uint32_t> packed;
                 for (auto& g : grid) packed.push_back ((uint32_t) g.getLargeIntValue());
-                const auto r = chord::arp::rollFromLegacy (packed);
-                for (int i = 0; i < chord::arp::maxSteps; ++i)
-                    for (int row = 0; row < chord::arp::maxRows; ++row) cell (i, row) = r[(size_t) i][(size_t) row];
+                loadLanes (chord::arp::lanesFromRoll (chord::arp::rollFromLegacy (packed)));
             }
         }
         arpPresetName = state.getProperty ("arpPreset").toString();
@@ -1053,6 +1069,7 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
         state.removeProperty ("cursor", nullptr);
         state.removeProperty ("arpGrid", nullptr);
         state.removeProperty ("arpRoll", nullptr);
+        state.removeProperty ("arpLanes", nullptr);
         state.removeProperty ("arpFillIndex", nullptr);
         apvts.replaceState (state);
         ++progressionVersion;

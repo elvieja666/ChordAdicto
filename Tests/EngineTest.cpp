@@ -381,6 +381,40 @@ int main()
         }
     }
 
+    // ---- Arp por renglones ----
+    {
+        using namespace arp;
+        Lanes l {};
+        assert (defaultLanes (l) == 16 && l[0].on && l[0].note == 0 && l[15].on && ! l[16].on);
+        assert ((colourNotes (Triada) == std::vector<int> { 0, 2, 4 }));
+        assert ((colourNotes (Novena) == std::vector<int> { 0, 1, 2, 4, 6 }));
+        assert ((colourNotes (Sus4) == std::vector<int> { 0, 3, 4 }));
+
+        // texto ida y vuelta
+        l[3] = { true, 6, -2, lenLegato }; l[20] = { true, 3, 2, 1 };
+        assert (lanesFromString (lanesToString (l)) == l);
+
+        auto arriba = [&l] { defaultLanes (l); for (int i = 0; i < 4; ++i) l[(size_t) i] = { true, i == 3 ? 0 : i * 2, i == 3 ? 1 : 0, 4 }; };
+        arriba(); assert (applyLanes (FnDuplicate, l, 4) == 8 && l[7].octave == 1);
+        arriba(); assert (applyLanes (FnMirror, l, 4) == 8 && l[4].octave == 1 && l[7].note == 0 && l[7].octave == 0);
+        arriba(); applyLanes (FnRotateLeft, l, 4);  assert (l[0].note == 2 && l[3].note == 0 && l[3].octave == 0);
+        arriba(); applyLanes (FnReverse, l, 4);     assert (l[0].octave == 1 && l[3].note == 0);
+        arriba(); applyLanes (FnAllLegato, l, 4);   assert (l[2].len == lenLegato);
+        applyLanes (FnAllShort, l, 4);              assert (l[2].len == 2);
+        arriba(); applyLanes (FnOctaveUp, l, 4);    assert (l[0].octave == 1 && l[3].octave == 2);
+        applyLanes (FnOctaveUp, l, 4);              assert (l[3].octave == 2 && l[0].octave == 1);   // no entra: no se mueve
+        applyLanes (FnOctaveDown, l, 4);            assert (l[0].octave == 0);
+        applyLanes (FnClear, l, 4);                 assert (! l[0].on && ! l[3].on);
+        assert (applyLanes (FnInit, l, 4) == 16);
+
+        // piano roll -> renglones: la mas aguda de cada paso
+        Roll r {};
+        r[0][(size_t) toneRow (0)] = 4; r[0][(size_t) toneRow (11)] = 4; r[2][(size_t) toneRow (-8)] = 12;
+        const auto c = lanesFromRoll (r);
+        assert (c[0].on && c[0].note == 4 && c[0].octave == 1 && ! c[1].on && c[2].note == 6 && c[2].octave == -2 && c[2].len == lenLegato);
+        assert (sanitize ({ true, 5, 9, 0 }).note == 4 && sanitize ({ true, 5, 9, 0 }).octave == 2 && sanitize ({ true, 0, 0, 0 }).len == 1);
+    }
+
     std::printf ("OK\n");
     return 0;
 }

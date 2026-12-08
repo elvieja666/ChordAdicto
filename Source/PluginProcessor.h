@@ -79,11 +79,11 @@ public:
     std::atomic<long long> arpStepNow { -1 };      // paso absoluto que esta sonando (-1 = nada)
     std::atomic<int>       arpGridVersion { 0 };   // cambia cuando se edita la grilla
 
-    // Piano roll del arp: celda [paso][fila] = largo en cuartos de paso de la nota que empieza ahi (0 = nada)
-    int  getArpCell (int step, int row) const;
-    void setArpCell (int step, int row, int len4);
-    chord::arp::Roll getArpRoll() const;
-    void setArpRoll (const chord::arp::Roll&, int length);   // escribe el piano roll entero (y su largo)
+    // Arp por renglones: cada paso = prendido, nota, octava y largo
+    chord::arp::LaneStep getArpStep (int step) const;
+    void setArpStep (int step, const chord::arp::LaneStep&);
+    chord::arp::Lanes getArpLanes() const;
+    void setArpLanes (const chord::arp::Lanes&, int length);   // escribe todos los pasos (y el largo)
     int  arpLength() const;
     void setArpLength (int len);
     void arpApply (int function);                  // duplicar, espejo, rotar, ...
@@ -184,9 +184,10 @@ private:
     std::vector<RawEvent> raw;
     std::array<std::array<uint8_t, 128>, 16> noteCount {};
     std::vector<int> previousVoicing;
-    std::array<std::atomic<uint8_t>, chord::arp::maxSteps * chord::arp::maxRows> arpCells {};
-    std::atomic<uint8_t>& cell (int step, int row) { return arpCells[(size_t) (step * chord::arp::maxRows + row)]; }
-    const std::atomic<uint8_t>& cell (int step, int row) const { return arpCells[(size_t) (step * chord::arp::maxRows + row)]; }
+    std::array<std::atomic<uint32_t>, chord::arp::maxSteps> arpLaneSteps {};
+    static uint32_t packStep (const chord::arp::LaneStep&);
+    static chord::arp::LaneStep unpackStep (uint32_t);
+    void loadLanes (const chord::arp::Lanes&);
     bool latchOn = false;
     juce::int64 sampleCounter = 0;
     double freePpq = 0.0, sampleRateHz = 44100.0;

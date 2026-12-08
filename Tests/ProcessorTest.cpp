@@ -58,7 +58,8 @@ namespace
     int countOffs (const std::vector<Ev>& ev) { int n = 0; for (auto& e : ev) n += e.m.isNoteOff(); return n; }
 }
 
-// Piano roll a mano: cada paso = lista de {tono, largo en cuartos de paso}; vacio = silencio
+// Patron a mano: cada paso = {tono, largo en cuartos de paso} (tono = nota + 7 * octava; largo > 4 = ligado);
+// vacio = paso apagado. Si un paso tiene varias, queda la mas aguda.
 using Col = std::vector<std::pair<int, int>>;
 static void setPattern (ChordAdictoProcessor& p, const std::vector<Col>& cols)
 {
@@ -66,7 +67,7 @@ static void setPattern (ChordAdictoProcessor& p, const std::vector<Col>& cols)
     for (size_t i = 0; i < cols.size() && i < (size_t) chord::arp::maxSteps; ++i)
         for (auto [tone, len4] : cols[i])
             r[i][(size_t) chord::arp::toneRow (tone)] = (uint8_t) len4;
-    p.setArpRoll (r, (int) cols.size());
+    p.setArpLanes (chord::arp::lanesFromRoll (r), (int) cols.size());
 }
 
 int main()
@@ -366,28 +367,38 @@ int main()
             check (ons[4].second < bass, "5ta abajo suena debajo del grave");
         }
 
-        // Varias notas en un paso: Fund ↓↓, Fund, 3ra, 5ta y Fund ↑↑ en un paso de 1 = 5 notas por paso
-        setPattern (p, { { { -14, 2 }, { 0, 2 }, { 2, 2 }, { 4, 2 }, { 14, 2 } } });
+        // Renglon Octava: de dos octavas abajo a dos arriba
+        setPattern (p, { { { -14, 2 } }, { { 14, 2 } } });
         {
             auto out = holdBars (1.0);
             auto ons = notesOn (out);
-            check (countOns (out) == 16 * 5 && countOns (out) == countOffs (out), "Piano roll: 5 notas juntas en cada paso");
+            check (countOns (out) == 16 && countOns (out) == countOffs (out), "Renglones: una nota por paso");
             int lo = 127, hi = 0; for (auto& o : ons) { lo = std::min (lo, o.second); hi = std::max (hi, o.second); }
-            check (hi - lo == 48, "Piano roll: de dos octavas abajo a dos arriba");
+            check (hi - lo == 48, "Octava: de -2 a +2");
         }
 
-        // Notas que el color no tiene no suenan: 7ma y 9na con el pad en Triada
-        setPattern (p, { { { 0, 4 }, { 6, 4 } }, { { 1, 4 } }, { { 4, 4 } }, { { 13, 4 } } });
+        // Notas que el color no tiene no suenan: Fund, 7ma, 9na, 5ta con el pad en Triada
+        setPattern (p, { { { 0, 4 } }, { { 6, 4 } }, { { 1, 4 } }, { { 4, 4 } } });
         {
             auto out = holdBars (1.0);
             check (countOns (out) == 8, "Triada: la 7ma y la 9na no suenan");
             setParam (p, "chordCol1", chord::Novena);
             auto out9 = holdBars (1.0);
-            check (countOns (out9) == 20, "9na: suenan todas");
+            check (countOns (out9) == 16, "9na: suenan todas");
             setParam (p, "chordCol1", chord::Sus2);
             auto outS = holdBars (1.0);
             check (countOns (outS) == 12, "sus2: suena la 2da, no la 7ma");
             setParam (p, "chordCol1", chord::Triada);
+        }
+
+        // Ligado con pasos apagados en el medio: dura hasta el proximo paso prendido
+        setPattern (p, { { { 0, 8 } }, {}, {}, { { 4, 4 } } });
+        {
+            auto out = holdBars (1.0);
+            auto ons = notesOn (out);
+            juce::int64 offAt = -1;
+            for (auto& e : out) if (e.m.isNoteOff() && e.m.getNoteNumber() == ons[0].second) { offAt = e.t; break; }
+            check (offAt > ons[1].first && offAt - ons[1].first < 1000, "Ligado: llega hasta el siguiente paso prendido");
         }
 
         // Nota estirada a 2 pasos: la nota sigue sonando cuando empieza la siguiente (se superponen)
@@ -477,27 +488,40 @@ int main()
         check (ons == 64, ".mid con arpegio: 64 notas");
         for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Sostenido);
 
-        // Estado: la grilla y su largo se guardan
-        p.setArpCell (2, arp::toneRow (-12), 8);
+        // Estado: los pasos y el largo se guardan
+        p.setArpStep (2, { true, 2, -2, arp::lenLegato });
         p.setArpLength (5);
         juce::MemoryBlock mb;
         p.getStateInformation (mb);
         ChordAdictoProcessor q;
         q.setStateInformation (mb.getData(), (int) mb.getSize());
-        check (q.arpLength() == 5 && q.getArpRoll() == p.getArpRoll(), "Estado: el piano roll del arp se recupera");
+        check (q.arpLength() == 5 && q.getArpLanes() == p.getArpLanes(), "Estado: los renglones del arp se recuperan");
 
-        // Sesion del formato anterior (un tono por paso): se convierte al piano roll
+        // Sesion del piano roll: se convierte (queda la nota mas aguda de cada paso)
         {
             auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
-            xml->removeAttribute ("arpRoll");
+            xml->removeAttribute ("arpLanes");
+            xml->setAttribute ("arpRoll", "0:0:4,0:9:4,1:-3:8");
+            juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
+            ChordAdictoProcessor o; o.setStateInformation (old.getData(), (int) old.getSize());
+            const auto s0 = o.getArpStep (0), s1 = o.getArpStep (1);
+            check (s0.on && s0.note == 2 && s0.octave == 1 && s1.on && s1.note == 4 && s1.octave == -1 && s1.len == arp::lenLegato
+                   && ! o.getArpStep (2).on, "Sesion del piano roll: pasa a renglones");
+        }
+
+        // Sesion del formato original (un tono por paso): se convierte
+        {
+            auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+            xml->removeAttribute ("arpLanes");
             juce::StringArray grid;
             for (int i = 0; i < arp::maxSteps; ++i)
                 grid.add (juce::String ((juce::int64) ((i < 3 ? 1u : 0u) | ((uint32_t) (9 + 32) << 1) | (4u << 8) | 0x80000000u)));
             xml->setAttribute ("arpGrid", grid.joinIntoString (","));
             juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
             ChordAdictoProcessor o; o.setStateInformation (old.getData(), (int) old.getSize());
-            check (o.getArpCell (0, arp::toneRow (9)) == 4 && o.getArpCell (2, arp::toneRow (9)) == 4
-                   && o.getArpCell (3, arp::toneRow (9)) == 0, "Sesion vieja: la grilla pasa al piano roll");
+            const auto s0 = o.getArpStep (0);
+            check (s0.on && s0.note == 2 && s0.octave == 1 && o.getArpStep (2).on && ! o.getArpStep (3).on,
+                   "Sesion vieja: la grilla pasa a renglones");
         }
         setPattern (p, arriba);
     }
@@ -538,12 +562,12 @@ int main()
         setParam (p, "arpRate", 1); setParam (p, "arpOctaves", 3);
         check (p.saveArpPreset (name), "Preset: se guarda");
         check (ChordAdictoProcessor::arpPresetNames().contains (name), "Preset: aparece en la lista");
-        const auto before = p.getArpRoll();
+        const auto before = p.getArpLanes();
 
         setPattern (p, { { { 0, 4 } } });
         setParam (p, "arpRate", 3); setParam (p, "arpOctaves", 1);
         check (p.loadArpPreset (name), "Preset: se carga");
-        check (p.arpLength() == 5 && p.getArpRoll() == before, "Preset: vuelve el piano roll y el largo");
+        check (p.arpLength() == 5 && p.getArpLanes() == before, "Preset: vuelven los pasos y el largo");
         check ((int) p.apvts.getRawParameterValue ("arpRate")->load() == 1
                && (int) p.apvts.getRawParameterValue ("arpOctaves")->load() == 3, "Preset: vuelven velocidad y octavas");
         check (p.arpPresetName == name, "Preset: queda como preset actual");
@@ -575,11 +599,19 @@ int main()
             f.replaceWithText ("<ChordAdictoArp version=\"1\" steps=\"2\" rate=\"2\" octaves=\"1\" grid=\""
                                + juce::String ((juce::int64) st) + "," + juce::String ((juce::int64) st) + "\"/>");
             setParam (p, "chordCol3", chord::Add9);
-            check (p.loadArpPreset (oldName) && p.arpLength() == 2 && p.getArpCell (1, arp::toneRow (2)) == 4,
-                   "Preset viejo: se convierte al piano roll");
+            check (p.loadArpPreset (oldName) && p.arpLength() == 2 && p.getArpStep (1).on && p.getArpStep (1).note == 2,
+                   "Preset viejo: se convierte a renglones");
             check (p.colourOf (2) == chord::Add9, "Preset viejo (sin color): no toca los colores");
             setParam (p, "chordCol3", chord::Triada);
             ChordAdictoProcessor::deleteArpPreset (oldName);
+
+            // preset del piano roll
+            const juce::String rollName ("Test roll " + juce::String (juce::Random::getSystemRandom().nextInt (100000)));
+            const auto rf = ChordAdictoProcessor::arpPresetFolder().getChildFile (rollName + ".chordarp");
+            rf.replaceWithText ("<ChordAdictoArp version=\"2\" steps=\"3\" rate=\"2\" octaves=\"1\" roll=\"0:4:4,2:-7:2\"/>");
+            check (p.loadArpPreset (rollName) && p.arpLength() == 3 && p.getArpStep (0).note == 4 && ! p.getArpStep (1).on
+                   && p.getArpStep (2).octave == -1 && p.getArpStep (2).len == 2, "Preset del piano roll: se convierte a renglones");
+            ChordAdictoProcessor::deleteArpPreset (rollName);
         }
         setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);
     }

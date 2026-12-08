@@ -25,45 +25,35 @@ private:
 
 // Los 16 pasos del arpegio: que nota toca cada semicorchea. Se actualiza al cambiar
 // de modo y marca el paso que esta sonando.
-// Piano roll del arp: filas = notas del acorde (Fund, 9na, 3ra, 11na, 5ta, 7ma) de dos octavas
-// abajo a dos arriba; columnas = pasos. Click = poner o sacar una nota, arrastrar = moverla,
-// borde derecho = estirarla, rueda = subir o bajar.
-class ArpStepGrid : public juce::Component, public juce::SettableTooltipClient, private juce::ScrollBar::Listener
+// Arp por renglones (tipo Spire / Electrax): columnas = pasos; renglones = Paso (prendido),
+// Nota (del acorde), Octava (-2..+2) y Largo (25% a ligado).
+class ArpStepGrid : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit ArpStepGrid (ChordAdictoProcessor&);
     void paint (juce::Graphics&) override;
-    void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    void mouseMove (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    enum Lane { LaneStep = 0, LaneNote, LaneOctave, LaneLength, numLanes };
 
 private:
     ChordAdictoProcessor& proc;
-    juce::ScrollBar scroll { true };
-    int topRow = 0;            // primera fila visible (contando desde arriba)
-    int lastLen4 = 4;          // largo de la ultima nota que estiraste: las nuevas salen asi
+    int dragLane = -1, dragStep = -1;
+    bool paintOn = true;          // renglon Paso: arrastrando se prenden o apagan todos igual
+    float dragStartY = 0.0f;
+    int dragStartIndex = 0;       // renglon Nota: posicion en la lista de notas del color
 
-    enum class Mode { None, Resize, Move };
-    Mode mode = Mode::None;
-    int noteStep = -1, noteRow = -1, noteLen4 = 0, grabOffset = 0;
-    bool changed = false, created = false;
-
-    static constexpr float labelW = 62.0f, headerH = 16.0f, rowH = 15.0f, scrollW = 9.0f;
-    juce::Rectangle<float> gridArea() const;
+    static constexpr float labelW = 62.0f;
+    juce::Rectangle<float> laneArea (int lane) const;
     float colW() const;
-    int visibleRows() const;
-    int rowAtY (float y) const;           // fila del motor (0 = la mas grave), -1 fuera
-    float yOfRow (int row) const;
     int stepAtX (float x) const;
-    int noteCovering (int step, int row) const;   // paso donde empieza la nota que cubre esa celda, o -1
-    int roomUntil (int row, int fromStep, int ignoreStep) const;   // primer paso ocupado en la fila desde fromStep
-    juce::Rectangle<float> noteRect (int step, int row, int len4) const;
+    int laneAtY (float y) const;
     int shownColour() const;
-    void scrollBarMoved (juce::ScrollBar*, double) override;
-    void setTopRow (int);
+    void setFromY (int lane, int step, float y);
+    void showNoteMenu (int step);
 };
 
 // Franja de la progresion: un casillero por compas. Click = elegir casillero,
