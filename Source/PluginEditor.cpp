@@ -17,7 +17,7 @@ namespace
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
     constexpr int leftColW = 130;
-    constexpr int sectionH = 64, arpH = 84 + 146, progH = 132;
+    constexpr int sectionH = 124, arpH = 84 + 146, progH = 132;
 
     juce::Colour rhythmColour (int r)
     {
@@ -418,6 +418,193 @@ void ArpStepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 }
 
 // ============================================================================
+//  VoicingEditor: octava de cada nota del acorde del pad seleccionado
+// ============================================================================
+namespace
+{
+    constexpr float vLabelH = 14.0f, vCellH = 14.0f;
+    const char* roleShort (int role, int colour)
+    {
+        switch (role)
+        {
+            case 0: return "Fund";
+            case 1: return colour == chord::Sus2 ? "2da" : "9na";
+            case 2: return "3ra";
+            case 3: return colour == chord::Sus4 ? "4ta" : "11na";
+            case 4: return "5ta";
+            default: return "7ma";
+        }
+    }
+}
+
+VoicingEditor::VoicingEditor (ChordAdictoProcessor& p) : proc (p)
+{
+    auto setup = [this] (juce::TextButton& b, const juce::String& t, int action, const juce::String& tip)
+    {
+        b.setButtonText (t);
+        b.setTooltip (tip);
+        b.onClick = [this, action] { proc.padVoicingAction (degree(), action); repaint(); };
+        addAndMakeVisible (b);
+    };
+    setup (invUp,   juce::String::fromUTF8 ("Invertir \xe2\x86\x91"), ChordAdictoProcessor::InvertUp,
+           juce::String::fromUTF8 ("La nota m\xc3\xa1s grave pasa una octava arriba."));
+    setup (invDown, juce::String::fromUTF8 ("Invertir \xe2\x86\x93"), ChordAdictoProcessor::InvertDown,
+           juce::String::fromUTF8 ("La nota m\xc3\xa1s aguda pasa una octava abajo."));
+    setup (openBtn, "Abrir", ChordAdictoProcessor::OpenDrop2,
+           juce::String::fromUTF8 ("La segunda nota desde arriba baja una octava (drop 2)."));
+    setup (resetBtn, "Reset", ChordAdictoProcessor::ResetVoicing,
+           juce::String::fromUTF8 ("Todas las notas vuelven a su lugar."));
+    setTooltip (juce::String::fromUTF8 ("Voicing del \xc3\xbaltimo pad que tocaste: click en la octava de cada nota "
+                                        "(o la rueda) para subirla o bajarla. Se guarda por pad y en la progresi\xc3\xb3n."));
+}
+
+int VoicingEditor::degree() const
+{
+    return juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load());
+}
+
+std::vector<int> VoicingEditor::roles() const
+{
+    std::vector<int> r;
+    for (int x : chord::chordRoles (proc.colourOf (degree())))
+        if (std::find (r.begin(), r.end(), x) == r.end()) r.push_back (x);
+    return r;
+}
+
+juce::Rectangle<float> VoicingEditor::gridArea() const
+{
+    auto r = getLocalBounds().toFloat();
+    return r.removeFromLeft (juce::jmin (r.getWidth() * 0.45f, 260.0f)).withHeight (vLabelH + 5 * vCellH + 4.0f);
+}
+
+juce::Rectangle<float> VoicingEditor::keysArea() const
+{
+    auto r = getLocalBounds().toFloat();
+    r.removeFromLeft (gridArea().getWidth() + 16.0f);
+    r.removeFromTop (30.0f);
+    return r.withTrimmedBottom (2.0f);
+}
+
+void VoicingEditor::resized()
+{
+    auto r = getLocalBounds();
+    r.removeFromLeft ((int) gridArea().getWidth() + 16);
+    auto row = r.removeFromTop (24);
+    const int w = (row.getWidth() - 3 * 6) / 4;
+    for (auto* b : { &invUp, &invDown, &openBtn, &resetBtn })
+    {
+        b->setBounds (row.removeFromLeft (w));
+        row.removeFromLeft (6);
+    }
+}
+
+void VoicingEditor::paint (juce::Graphics& g)
+{
+    const int d = degree();
+    const int colour = proc.colourOf (d);
+    const auto rs = roles();
+    const auto notes = proc.padVoicingNotes (d);
+    const auto area = gridArea();
+    const float colW = area.getWidth() / (float) juce::jmax (1, (int) rs.size());
+
+    // columnas: una por nota del acorde; filas +2 .. -2
+    for (size_t c = 0; c < rs.size(); ++c)
+    {
+        const int role = rs[c];
+        const float x = area.getX() + (float) c * colW;
+        const int off = proc.padOffset (d, role);
+        g.setColour (dim);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (roleShort (role, colour), juce::Rectangle<float> (x, area.getY(), colW, vLabelH), juce::Justification::centred);
+
+        juce::String noteName;
+        for (auto& n : notes) if (n.role == role) noteName = juce::String (chord::noteName (n.note));
+
+        for (int row = 0; row < 5; ++row)
+        {
+            const int value = 2 - row;
+            auto cell = juce::Rectangle<float> (x, area.getY() + vLabelH + 2.0f + (float) row * vCellH, colW, vCellH).reduced (2.0f, 1.0f);
+            const bool on = value == off;
+            g.setColour (on ? accent : (value == 0 ? panel2.brighter (0.08f) : panel2));
+            g.fillRoundedRectangle (cell, 3.0f);
+            g.setColour (on ? bg : dim.withAlpha (0.6f));
+            g.setFont (juce::FontOptions (10.0f, on ? juce::Font::bold : juce::Font::plain));
+            g.drawText (on ? noteName : (value > 0 ? "+" + juce::String (value) : juce::String (value)), cell, juce::Justification::centred);
+        }
+    }
+
+    // teclado: lo que suena (el bajo mas oscuro)
+    auto keys = keysArea();
+    if (notes.empty() || keys.getWidth() < 40.0f) return;
+    int lo = notes.front().note, hi = notes.back().note;
+    lo = (lo / 12) * 12;
+    hi = juce::jmax (hi, lo + 35);
+    hi = (hi / 12) * 12 + 11;
+    auto isBlack = [] (int n) { const int pc = n % 12; return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; };
+    int whites = 0;
+    for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
+    const float ww = keys.getWidth() / (float) whites;
+    auto colourFor = [&] (int n) -> juce::Colour
+    {
+        for (auto& v : notes) if (v.note == n) return v.role < 0 ? accent.darker (0.6f) : accent;
+        return {};
+    };
+    int wi = 0;
+    for (int n = lo; n <= hi; ++n)
+        if (! isBlack (n))
+        {
+            auto k = juce::Rectangle<float> (keys.getX() + (float) wi * ww, keys.getY(), ww, keys.getHeight()).reduced (0.5f, 0.0f);
+            const auto c = colourFor (n);
+            g.setColour (c.isTransparent() ? text.withAlpha (0.85f) : c);
+            g.fillRoundedRectangle (k, 2.0f);
+            if (n % 12 == 0)
+            {
+                g.setColour (bg.withAlpha (0.7f));
+                g.setFont (juce::FontOptions (9.0f));
+                g.drawText (juce::String (chord::noteName (n)), k.removeFromBottom (12.0f), juce::Justification::centred);
+            }
+            ++wi;
+        }
+    wi = 0;
+    for (int n = lo; n <= hi; ++n)
+    {
+        if (! isBlack (n)) { ++wi; continue; }
+        auto k = juce::Rectangle<float> (keys.getX() + (float) wi * ww - ww * 0.3f, keys.getY(), ww * 0.6f, keys.getHeight() * 0.6f);
+        const auto c = colourFor (n);
+        g.setColour (c.isTransparent() ? bg : c);
+        g.fillRoundedRectangle (k, 2.0f);
+    }
+}
+
+void VoicingEditor::setAt (juce::Point<float> p)
+{
+    const auto area = gridArea();
+    const auto rs = roles();
+    if (rs.empty() || ! area.contains (p) || p.y < area.getY() + vLabelH + 2.0f) return;
+    const int c = juce::jlimit (0, (int) rs.size() - 1, (int) ((p.x - area.getX()) / (area.getWidth() / (float) rs.size())));
+    const int row = juce::jlimit (0, 4, (int) ((p.y - area.getY() - vLabelH - 2.0f) / vCellH));
+    if (proc.padOffset (degree(), rs[(size_t) c]) != 2 - row)
+    {
+        proc.setPadOffset (degree(), rs[(size_t) c], 2 - row);
+        repaint();
+    }
+}
+
+void VoicingEditor::mouseDown (const juce::MouseEvent& e) { setAt (e.position); }
+void VoicingEditor::mouseDrag (const juce::MouseEvent& e) { setAt (e.position); }
+
+void VoicingEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const auto area = gridArea();
+    const auto rs = roles();
+    if (rs.empty() || ! area.contains (e.position) || std::abs (w.deltaY) < 1.0e-6f) return;
+    const int c = juce::jlimit (0, (int) rs.size() - 1, (int) ((e.position.x - area.getX()) / (area.getWidth() / (float) rs.size())));
+    const int role = rs[(size_t) c];
+    proc.setPadOffset (degree(), role, proc.padOffset (degree(), role) + (w.deltaY > 0 ? 1 : -1));
+    repaint();
+}
+
+// ============================================================================
 //  ProgressionStrip
 // ============================================================================
 ProgressionStrip::ProgressionStrip (ChordAdictoProcessor& p) : proc (p) {}
@@ -623,7 +810,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         allPlacements.addItemList (pp->choices, 1);
     allPlacements.setTextWhenNothingSelected ("Registro: varios");
     allPlacements.setJustificationType (juce::Justification::centred);
-    allPlacements.setTooltip (juce::CharPointer_UTF8 ("D\xc3\xb3nde suena cada acorde: Normal (en orden del i al VII) o Voice leading (la inversi\xc3\xb3n m\xc3\xa1s cercana al i), cada uno tambi\xc3\xa9n una octava arriba o abajo. Lo que grab\xc3\xa1s en la progresi\xc3\xb3n guarda esta info. El arpegio de ese acorde tambi\xc3\xa9n lo sigue."));
+    allPlacements.setTooltip (juce::CharPointer_UTF8 ("D\xc3\xb3nde suena cada acorde: Normal (en orden del i al VII) o Voice leading (la inversi\xc3\xb3n m\xc3\xa1s cercana al i). Para mover notas sueltas de octava, us\xc3\xa1 el editor de Voicing. Lo que grab\xc3\xa1s en la progresi\xc3\xb3n guarda esta info. El arpegio de ese acorde tambi\xc3\xa9n lo sigue."));
     allPlacements.onChange = [this] { if (allPlacements.getSelectedId() > 0) setAll ("place", allPlacements.getSelectedId() - 1); };
     addAndMakeVisible (allPlacements);
 
@@ -692,6 +879,14 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     toggle ("progPlay", "Tocar con el proyecto");
     addAndMakeVisible (strip);
     addAndMakeVisible (arpGrid);
+    addAndMakeVisible (voicingEditor);
+    voicingChordLabel.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+    voicingChordLabel.setColour (juce::Label::textColourId, text);
+    {
+        const int d = voicingEditor.degree();
+        voicingChordLabel.setText (proc.chordNameAt (d) + "  (" + proc.romanFor (d) + ")", juce::dontSendNotification);
+    }
+    addAndMakeVisible (voicingChordLabel);
     arpGrid.setTooltip (juce::CharPointer_UTF8 ("Paso: click para prender o apagar (arrastr\xc3\xa1 para varios). "
                                                 "Nota: arrastr\xc3\xa1 arriba/abajo o click derecho para elegir entre las notas del acorde. "
                                                 "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
@@ -825,6 +1020,12 @@ void ChordAdictoEditor::syncAllCombo (juce::ComboBox& box, const char* prefix)
 void ChordAdictoEditor::timerCallback()
 {
     {
+        const int d = voicingEditor.degree();
+        const auto t = proc.chordNameAt (d) + "  (" + proc.romanFor (d) + ")" + (proc.padVoicingEdited (d) ? juce::String (" *") : juce::String());
+        if (voicingChordLabel.getText() != t) voicingChordLabel.setText (t, juce::dontSendNotification);
+        voicingEditor.repaint();
+    }
+    {
         const auto t = "Notas de " + proc.chordNameAt (juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load()));
         if (arpChordLabel.getText() != t) arpChordLabel.setText (t, juce::dontSendNotification);
     }
@@ -945,22 +1146,29 @@ void ChordAdictoEditor::resized()
 
     // Secciones
     auto row = area.removeFromTop (sectionH);
-    sectionVoicing = row.removeFromLeft (leftColW + gap + 2 * (row.getWidth() - leftColW - gap) / 7);  row.removeFromLeft (gap);
-    sectionRitmo   = row;
+    sectionRitmo   = row.removeFromRight (250);  row.removeFromRight (gap);
+    sectionVoicing = row;
     {
         auto r = sectionVoicing.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (8);
-        controls.at ("open")->control->setBounds (r.removeFromLeft (100));
-        controls.at ("bass")->control->setBounds (r.removeFromLeft (90));
+        auto left = r.removeFromLeft (leftColW - 14);
+        voicingChordLabel.setBounds (left.removeFromTop (24));
+        left.removeFromTop (6);
+        controls.at ("open")->control->setBounds (left.removeFromTop (26));
+        controls.at ("bass")->control->setBounds (left.removeFromTop (26));
+        r.removeFromLeft (gap);
+        voicingEditor.setBounds (r);
     }
     {
         auto r = sectionRitmo.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (8);
         auto& strum = *controls.at ("strum");
-        strum.label->setBounds (r.removeFromLeft (64));
-        strum.control->setBounds (r.removeFromLeft (220));
-        r.removeFromLeft (24);
+        auto a = r.removeFromTop (40);
+        strum.label->setBounds (a.removeFromLeft (64));
+        strum.control->setBounds (a);
+        r.removeFromTop (6);
         auto& dir = *controls.at ("strumDir");
-        dir.label->setBounds (r.removeFromLeft (70));
-        dir.control->setBounds (r.removeFromLeft (150));
+        auto b = r.removeFromTop (30);
+        dir.label->setBounds (b.removeFromLeft (64));
+        dir.control->setBounds (b);
     }
 
     area.removeFromTop (gap);

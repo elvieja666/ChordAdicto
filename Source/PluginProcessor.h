@@ -59,7 +59,20 @@ public:
     std::array<std::atomic<int>, maxSlots> slots;
     // Cada casillero guarda tambien como estaba el pad al grabarlo (color | ritmo<<4 | registro<<8; -1 = el del pad)
     std::array<std::atomic<int>, maxSlots> slotStyle;
-    struct SlotInfo { int degree = -1, colour = 0, rhythm = 0, placement = 0; };
+    struct SlotInfo { int degree = -1, colour = 0, rhythm = 0, placement = 0, voicing = 0, octave = 0; };
+    std::array<std::atomic<int>, maxSlots> slotVoicing;   // octava de cada nota del acorde al grabarlo
+    std::array<std::atomic<int>, maxSlots> slotOctave;    // octava del teclado en la que lo tocaste
+
+    // Voicing por pad: octava (-2..+2) de cada nota del acorde, por funcion (0 Fund, 1 9na, 2 3ra, 3 11na, 4 5ta, 6 7ma)
+    int  padOffset (int degree, int role) const;
+    void setPadOffset (int degree, int role, int octave);
+    void resetPadVoicing (int degree);
+    bool padVoicingEdited (int degree) const;
+    struct VoicedNote { int note, role; };   // role -1 = el bajo
+    std::vector<VoicedNote> padVoicingNotes (int degree) const;
+    enum VoicingAction { InvertUp = 0, InvertDown, OpenDrop2, ResetVoicing };
+    void padVoicingAction (int degree, int action);
+    std::atomic<int> voicingVersion { 0 };
     SlotInfo slotInfo (int slot) const;
     void setSlot (int slot, int degree);           // con el color, ritmo y registro actuales de ese pad
     juce::String slotChordName (int slot) const;
@@ -109,8 +122,9 @@ private:
         int key = 9, scale = chord::Menor, triggerBase = 48;
         bool majorV = false;
         int blackKeys = 0;   // Pentatonica, Bajo del acorde, Acordes prestados, Pasan tal cual, Apagadas
-        std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal, Normal ↑, Normal ↓, Voice leading, VL ↑, VL ↓
+        std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal o Voice leading
         int homeColour = 0;   // color del i (referencia del voice leading)
+        std::array<int, numDegrees> noteOctaves {};   // octava de cada nota del acorde por pad (empaquetado)
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
         bool strumDown = false;
@@ -124,7 +138,8 @@ private:
     Settings readSettings() const;
     SlotInfo slotInfoWith (const Settings&, int slot) const;
     static Settings withSlot (Settings, const SlotInfo&);   // los ajustes del pad reemplazados por los del casillero
-    void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev) const;
+    void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev, int transpose = 0) const;
+    std::array<std::atomic<int>, numDegrees> padVoicing;
     std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;   // voicing segun el renglon Registro del pad
 
     // Raw output events: se ordenan y pasan por un contador por nota antes de salir

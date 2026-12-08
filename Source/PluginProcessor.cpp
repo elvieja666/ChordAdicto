@@ -4,16 +4,25 @@
 namespace
 {
     // Renglon "Registro" de cada pad
-    enum Placement { PlaceNormal = 0, PlaceUp, PlaceDown, PlaceVoiceLeading, PlaceVLUp, PlaceVLDown, numPlacements };
-    const juce::StringArray placementNames { "Normal", juce::String::fromUTF8 ("Normal \xe2\x86\x91"),
-                                             juce::String::fromUTF8 ("Normal \xe2\x86\x93"), "Voice leading",
-                                             juce::String::fromUTF8 ("Voice leading \xe2\x86\x91"),
-                                             juce::String::fromUTF8 ("Voice leading \xe2\x86\x93") };
-    const juce::StringArray placementShort { "Normal", juce::String::fromUTF8 ("Normal \xe2\x86\x91"),
-                                             juce::String::fromUTF8 ("Normal \xe2\x86\x93"), "VL",
-                                             juce::String::fromUTF8 ("VL \xe2\x86\x91"), juce::String::fromUTF8 ("VL \xe2\x86\x93") };
-    bool isVoiceLeading (int p) { return p >= PlaceVoiceLeading; }
-    int placementShift (int p) { return (p == PlaceUp || p == PlaceVLUp) ? 12 : (p == PlaceDown || p == PlaceVLDown) ? -12 : 0; }
+    enum Placement { PlaceNormal = 0, PlaceVoiceLeading, numPlacements };
+    const juce::StringArray placementNames { "Normal", "Voice leading" };
+    const juce::StringArray placementShort { "Normal", "VL" };
+    bool isVoiceLeading (int p) { return p == PlaceVoiceLeading; }
+
+    // Octava de cada funcion del acorde (-2..+2), 3 bits por funcion
+    int packVoicing (const chord::VoiceOffsets& o)
+    {
+        int v = 0;
+        for (int r = 0; r < 7; ++r) v |= (juce::jlimit (-2, 2, o[(size_t) r]) + 2) << (3 * r);
+        return v;
+    }
+    chord::VoiceOffsets unpackVoicing (int v)
+    {
+        chord::VoiceOffsets o {};
+        for (int r = 0; r < 7; ++r) o[(size_t) r] = juce::jlimit (-2, 2, ((v >> (3 * r)) & 7) - 2);
+        return o;
+    }
+    const int neutralVoicing = packVoicing ({});
 
     int packStyle (int colour, int rhythm, int place) { return (colour & 15) | ((rhythm & 15) << 4) | ((place & 15) << 8); }
 
@@ -111,6 +120,9 @@ ChordAdictoProcessor::ChordAdictoProcessor()
 {
     for (auto& s : slots) s.store (-1);
     for (auto& s : slotStyle) s.store (-1);
+    for (auto& s : slotVoicing) s.store (neutralVoicing);
+    for (auto& s : slotOctave) s.store (0);
+    for (auto& v : padVoicing) v.store (neutralVoicing);
     raw.reserve (2048);
 
     chord::arp::Lanes l {};
@@ -135,6 +147,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
         s.placement[(size_t) d] = juce::jlimit (0, numPlacements - 1, (int) get (degreeId ("place", d)));
     }
     s.homeColour = s.colour[0];
+    for (int d = 0; d < numDegrees; ++d) s.noteOctaves[(size_t) d] = padVoicing[(size_t) d].load();
     s.voicing.centre    = 60;   // fijo (C3): la altura se cambia con la octava del teclado y el renglon Registro de cada pad
     s.voicing.open      = get ("open") > 0.5f;
     s.voicing.bass      = get ("bass") > 0.5f;
@@ -180,13 +193,16 @@ ChordAdictoProcessor::SlotInfo ChordAdictoProcessor::slotInfoWith (const Setting
         si.colour    = s.colour[(size_t) si.degree];
         si.rhythm    = s.rhythm[(size_t) si.degree];
         si.placement = s.placement[(size_t) si.degree];
+        si.voicing   = s.noteOctaves[(size_t) si.degree];
     }
     else
     {
         si.colour    = juce::jlimit (0, chord::numColours - 1, st & 15);
         si.rhythm    = juce::jlimit (0, chord::numRhythms - 1, (st >> 4) & 15);
         si.placement = juce::jlimit (0, numPlacements - 1, (st >> 8) & 15);
+        si.voicing   = slotVoicing[(size_t) slot].load();
     }
+    si.octave = slotOctave[(size_t) slot].load();
     return si;
 }
 
@@ -199,6 +215,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::withSlot (Settings s, const
         s.colour[(size_t) si.degree]    = si.colour;
         s.rhythm[(size_t) si.degree]    = si.rhythm;
         s.placement[(size_t) si.degree] = si.placement;
+        s.noteOctaves[(size_t) si.degree] = si.voicing;
     }
     return s;
 }
@@ -209,6 +226,8 @@ void ChordAdictoProcessor::setSlot (int slot, int degree)
     if (degree < 0 || degree >= numDegrees) { slots[(size_t) slot] = -1; slotStyle[(size_t) slot] = -1; ++progressionVersion; return; }
     const auto s = readSettings();
     slotStyle[(size_t) slot] = packStyle (s.colour[(size_t) degree], s.rhythm[(size_t) degree], s.placement[(size_t) degree]);
+    slotVoicing[(size_t) slot] = s.noteOctaves[(size_t) degree];
+    slotOctave[(size_t) slot] = 0;
     slots[(size_t) slot] = degree;
     ++progressionVersion;
 }
@@ -228,7 +247,66 @@ juce::String ChordAdictoProcessor::slotDetails (int slot) const
     const juce::String dot (juce::CharPointer_UTF8 (" \xc2\xb7 "));
     return juce::String::fromUTF8 (chord::colourName (si.colour)) + dot
          + juce::String::fromUTF8 (chord::rhythmName (si.rhythm)) + dot
-         + placementShort[si.placement];
+         + placementShort[si.placement]
+         + (si.voicing != neutralVoicing ? juce::String ("*") : juce::String())
+         + (si.octave != 0 ? dot + (si.octave > 0 ? "+" : "") + juce::String (si.octave) + " oct" : juce::String());
+}
+
+// ---- Voicing por pad (octava de cada nota del acorde) --------------------------
+int ChordAdictoProcessor::padOffset (int degree, int role) const
+{
+    if (degree < 0 || degree >= numDegrees || role < 0 || role > 6) return 0;
+    return unpackVoicing (padVoicing[(size_t) degree].load())[(size_t) role];
+}
+
+void ChordAdictoProcessor::setPadOffset (int degree, int role, int octave)
+{
+    if (degree < 0 || degree >= numDegrees || role < 0 || role > 6) return;
+    auto o = unpackVoicing (padVoicing[(size_t) degree].load());
+    o[(size_t) role] = juce::jlimit (-2, 2, octave);
+    padVoicing[(size_t) degree] = packVoicing (o);
+    ++voicingVersion;
+}
+
+void ChordAdictoProcessor::resetPadVoicing (int degree)
+{
+    if (degree < 0 || degree >= numDegrees) return;
+    padVoicing[(size_t) degree] = neutralVoicing;
+    ++voicingVersion;
+}
+
+bool ChordAdictoProcessor::padVoicingEdited (int degree) const
+{
+    return degree >= 0 && degree < numDegrees && padVoicing[(size_t) degree].load() != neutralVoicing;
+}
+
+std::vector<ChordAdictoProcessor::VoicedNote> ChordAdictoProcessor::padVoicingNotes (int degree) const
+{
+    std::vector<VoicedNote> out;
+    if (degree < 0 || degree >= numDegrees) return out;
+    const auto s = readSettings();
+    std::vector<int> prev;
+    const auto notes = voiceFor (s, degree, prev);
+    const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
+    for (size_t i = 0; i < notes.size(); ++i)
+        out.push_back ({ notes[i], (s.voicing.bass && i == 0) ? -1 : chord::roleOfNote (ch, notes[i]) });
+    return out;
+}
+
+// Botones rapidos: mueven una nota de octava
+void ChordAdictoProcessor::padVoicingAction (int degree, int action)
+{
+    auto notes = padVoicingNotes (degree);
+    notes.erase (std::remove_if (notes.begin(), notes.end(), [] (const VoicedNote& n) { return n.role < 0; }), notes.end());
+    if (notes.empty()) return;
+    auto bump = [this, degree] (int role, int d) { setPadOffset (degree, role, padOffset (degree, role) + d); };
+    switch (action)
+    {
+        case InvertUp:   bump (notes.front().role, 1);  break;   // la mas grave pasa arriba
+        case InvertDown: bump (notes.back().role, -1);  break;   // la mas aguda pasa abajo
+        case OpenDrop2:  if (notes.size() >= 3) bump (notes[notes.size() - 2].role, -1); break;   // la segunda de arriba baja
+        default:         resetPadVoicing (degree); break;
+    }
 }
 
 int ChordAdictoProcessor::colourFor (int degree) const { return readSettings().colour[(size_t) degree]; }
@@ -272,6 +350,8 @@ void ChordAdictoProcessor::clearProgression()
 {
     for (auto& s : slots) s.store (-1);
     for (auto& s : slotStyle) s.store (-1);
+    for (auto& s : slotVoicing) s.store (neutralVoicing);
+    for (auto& s : slotOctave) s.store (0);
     cursorSlot = 0;
     ++progressionVersion;
 }
@@ -329,6 +409,8 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
         const int len = s.progLen;
         const int cur = juce::jlimit (0, len - 1, cursorSlot.load());
         slotStyle[(size_t) cur] = packStyle (s.colour[(size_t) degree], s.rhythm[(size_t) degree], s.placement[(size_t) degree]);
+        slotVoicing[(size_t) cur] = s.noteOctaves[(size_t) degree];
+        slotOctave[(size_t) cur] = transpose / 12;   // la octava en la que tocaste
         slots[(size_t) cur] = degree;
         cursorSlot = (cur + 1) % len;
         ++progressionVersion;
@@ -534,10 +616,9 @@ std::vector<int> ChordAdictoProcessor::voiceFor (const Settings& s, int degree, 
 
     const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
     const auto home = chord::buildChord (s.key, s.scale, 0, s.homeColour);
-    auto notes = chord::voice (ch, vs, prev, &home);
+    const auto offsets = unpackVoicing (s.noteOctaves[(size_t) juce::jlimit (0, numDegrees - 1, degree)]);
+    auto notes = chord::voice (ch, vs, prev, &home, &offsets);
 
-    const int shift = placementShift (place);
-    for (auto& n : notes) n = juce::jlimit (0, 127, n + shift);
     return notes;
 }
 
@@ -561,7 +642,7 @@ int ChordAdictoProcessor::arpHits (const Settings& s, int degree, int colour, in
     as.commonTones = isVoiceLeading (place);   // notas de arriba cerca de las del i
 
     const int pitch = chord::arp::pitchForTone (s.key, s.scale, degree, as, st.note)
-                    + 12 * st.octave + placementShift (place) + octaveShift;
+                    + 12 * st.octave + octaveShift;
     if (pitch < 0 || pitch > 127) return 0;
 
     double dur = s.arpStepBeats * st.len / 4.0;
@@ -763,7 +844,7 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             {
                 playingSlot = e.degree;   // aca degree = casillero
                 const auto si = slotInfoWith (s, e.degree);
-                if (si.degree >= 0) pressChord (idProgression, 1, si.degree, 100, pos, withSlot (s, si), t, false);
+                if (si.degree >= 0) pressChord (idProgression, 1, si.degree, 100, pos, withSlot (s, si), t, false, 12 * si.octave);
                 break;
             }
             case 4: releaseChord (idProgression, pos); playingSlot = -1; break;
@@ -876,7 +957,7 @@ namespace
 
 // Un compas del acorde 'deg' en el compas 'bar', con su voicing y su ritmo
 void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const Settings& s,
-                                           int deg, int bar, std::vector<int>& prev) const
+                                           int deg, int bar, std::vector<int>& prev, int transpose) const
 {
     constexpr double barBeats = 4.0;
 
@@ -886,6 +967,8 @@ void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const
 
     auto add = [&] (int note, double on, double off)
     {
+        note += transpose;
+        if (note < 0 || note > 127) return;
         off = juce::jmin (off, barEnd);
         if (off - on < 1.0 / 64.0) return;
         seq.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), exportTicks (on));
@@ -926,7 +1009,7 @@ bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
         const auto si = slotInfoWith (s, slot);
         if (si.degree < 0) continue;
         any = true;
-        appendChordBar (seq, withSlot (s, si), si.degree, slot, prev);
+        appendChordBar (seq, withSlot (s, si), si.degree, slot, prev, 12 * si.octave);
     }
 
     return any && writeMidiFile (seq, file);
@@ -1135,6 +1218,13 @@ void ChordAdictoProcessor::getStateInformation (juce::MemoryBlock& dest)
     juce::StringArray styles;
     for (auto& st : slotStyle) styles.add (juce::String (st.load()));
     state.setProperty ("progStyle", styles.joinIntoString (","), nullptr);
+    juce::StringArray sv, so, pv;
+    for (auto& v : slotVoicing) sv.add (juce::String (v.load()));
+    for (auto& v : slotOctave) so.add (juce::String (v.load()));
+    for (auto& v : padVoicing) pv.add (juce::String (v.load()));
+    state.setProperty ("progVoicing", sv.joinIntoString (","), nullptr);
+    state.setProperty ("progOctave", so.joinIntoString (","), nullptr);
+    state.setProperty ("padVoicing", pv.joinIntoString (","), nullptr);
     state.setProperty ("cursor", cursorSlot.load(), nullptr);
     state.setProperty ("arpLanes", juce::String (chord::arp::lanesToString (getArpLanes())), nullptr);
     state.setProperty ("arpPreset", arpPresetName, nullptr);
@@ -1156,6 +1246,18 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
         const auto styles = juce::StringArray::fromTokens (state.getProperty ("progStyle").toString(), ",", "");
         for (int i = 0; i < maxSlots; ++i)
             slotStyle[(size_t) i] = i < styles.size() ? styles[i].getIntValue() : -1;
+        {
+            const auto sv = juce::StringArray::fromTokens (state.getProperty ("progVoicing").toString(), ",", "");
+            const auto so = juce::StringArray::fromTokens (state.getProperty ("progOctave").toString(), ",", "");
+            const auto pv = juce::StringArray::fromTokens (state.getProperty ("padVoicing").toString(), ",", "");
+            for (int i = 0; i < maxSlots; ++i)
+            {
+                slotVoicing[(size_t) i] = i < sv.size() ? sv[i].getIntValue() : neutralVoicing;
+                slotOctave[(size_t) i]  = i < so.size() ? juce::jlimit (-4, 4, so[i].getIntValue()) : 0;
+            }
+            for (int d = 0; d < numDegrees; ++d)
+                padVoicing[(size_t) d] = d < pv.size() ? pv[d].getIntValue() : neutralVoicing;
+        }
         cursorSlot = juce::jlimit (0, maxSlots - 1, (int) state.getProperty ("cursor", 0));
         if (state.hasProperty ("arpLanes"))
             loadLanes (chord::arp::lanesFromString (state.getProperty ("arpLanes").toString().toStdString()));
@@ -1204,6 +1306,9 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
             }
         }
         state.removeProperty ("progStyle", nullptr);
+        state.removeProperty ("progVoicing", nullptr);
+        state.removeProperty ("progOctave", nullptr);
+        state.removeProperty ("padVoicing", nullptr);
         state.removeProperty ("cursor", nullptr);
         state.removeProperty ("arpGrid", nullptr);
         state.removeProperty ("arpRoll", nullptr);

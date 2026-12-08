@@ -128,15 +128,49 @@ int main()
             std::sort (n.begin(), n.end());
             return n;
         };
-        const auto normal = play (53);   // iv
-        setParam (p, "place4", 1);
-        const auto up = play (53);
-        setParam (p, "place4", 2);
-        const auto down = play (53);
-        setParam (p, "place4", 0);
-        bool ok = normal.size() == up.size() && normal.size() == down.size();
-        for (size_t i = 0; ok && i < normal.size(); ++i) ok &= up[i] == normal[i] + 12 && down[i] == normal[i] - 12;
-        check (ok, "Registro por acorde: Normal arriba / abajo");
+        const auto normal = play (53);   // iv (Dm en A menor): bajo D, D F A
+        // Voicing por pad: la 3ra (F) una octava arriba, el resto igual; el bajo sigue abajo de todo
+        p.setPadOffset (3, 2, 1);
+        const auto third = play (53);
+        {
+            std::vector<int> expect = normal;
+            for (auto& n : expect) if (n % 12 == 5 && n != normal.front()) n += 12;
+            std::sort (expect.begin(), expect.end());
+            check (third == expect && third.front() == normal.front(), "Voicing por pad: la 3ra una octava arriba");
+        }
+        // la 9na: con el pad en 9na, la 9na una octava abajo queda debajo de la fundamental pero arriba del bajo
+        setParam (p, "chordCol4", chord::Novena);
+        p.resetPadVoicing (3);
+        p.setPadOffset (3, 1, -1);
+        {
+            const auto v = p.padVoicingNotes (3);
+            int nine = -1, root = -1;
+            for (auto& n : v) { if (n.role == 1) nine = n.note; if (n.role == 0) root = n.note; }
+            check (v.front().role == -1 && nine > v.front().note && nine - root == 2,
+                   "Voicing por pad: la 9na una octava abajo queda pegada a la fundamental, el bajo sigue abajo de todo");
+            p.setPadOffset (3, 1, -2);
+            int nine2 = -1;
+            for (auto& n : p.padVoicingNotes (3)) if (n.role == 1) nine2 = n.note;
+            check (nine2 == nine - 12 && p.padVoicingNotes (3).front().note < nine2, "Voicing por pad: -2 octavas, el bajo se corre abajo");
+        }
+        // botones rapidos
+        p.resetPadVoicing (3);
+        setParam (p, "chordCol4", chord::Triada);
+        {
+            auto voices = [&] { std::vector<int> v; for (auto& n : p.padVoicingNotes (3)) if (n.role >= 0) v.push_back (n.note); return v; };
+            const auto base = voices();
+            p.padVoicingAction (3, ChordAdictoProcessor::InvertUp);
+            const auto inv = voices();
+            check (inv.size() == base.size() && inv.back() == base.front() + 12 && inv.front() == base[1], "Invertir: la mas grave pasa arriba");
+            p.padVoicingAction (3, ChordAdictoProcessor::InvertDown);
+            check (voices() == base, "Invertir abajo: vuelve");
+            p.padVoicingAction (3, ChordAdictoProcessor::OpenDrop2);
+            const auto open = voices();
+            check (open.front() == base[1] - 12, "Abrir: la segunda desde arriba baja una octava");
+            p.padVoicingAction (3, ChordAdictoProcessor::ResetVoicing);
+            check (voices() == base && ! p.padVoicingEdited (3), "Reset: vuelve al voicing original");
+        }
+        check (play (53) == normal, "Registro: Normal / Voice leading sin flechas");
     }
 
     // 2) Todo el teclado: cada octava sube o baja el acorde; las negras pasan tal cual (o no suenan)
@@ -308,31 +342,27 @@ int main()
         p.clearProgression();
         setParam (p, "rhy3", chord::Sostenido);
         setParam (p, "chordCol3", chord::Septima);
-        setParam (p, "place3", 3);          // Voice leading
+        setParam (p, "place3", 1);          // Voice leading
+        p.setPadOffset (2, 6, -1);          // la 7ma una octava abajo
         p.setSlot (0, 2);
-        const auto vl = midNotes();
+        const auto vlDown = midNotes();
         const auto name = p.slotChordName (0);
         std::printf ("      casillero: %s  [%s]\n", name.toRawUTF8(), p.slotDetails (0).toRawUTF8());
 
-        setParam (p, "place3", 5);          // Voice leading ↓
-        p.setSlot (0, 2);
-        const auto vlDown = midNotes();
-        bool octave = vl.size() == vlDown.size() && ! vl.empty();
-        for (size_t i = 0; octave && i < vl.size(); ++i) octave = vlDown[i] == vl[i] - 12;
-        check (octave, "Voice leading \xe2\x86\x93 = Voice leading una octava abajo");
-
-        // cambiar el pad despues de grabar no cambia el casillero
+        // cambiar el pad despues de grabar no cambia el casillero (ni su voicing)
         setParam (p, "place3", 0); setParam (p, "chordCol3", chord::Triada); setParam (p, "rhy3", chord::Arpegio);
+        p.resetPadVoicing (2);
         check (midNotes() == vlDown, "El casillero conserva su info aunque cambies el pad");
         check (p.slotChordName (0) == name, "El casillero conserva su color (nombre)");
         const auto si = p.slotInfo (0);
-        check (si.colour == chord::Septima && si.rhythm == chord::Sostenido && si.placement == 5, "slotInfo guarda color, ritmo y registro");
+        check (si.colour == chord::Septima && si.rhythm == chord::Sostenido && si.placement == 1, "slotInfo guarda color, ritmo y registro");
 
         // estado
         juce::MemoryBlock mb; p.getStateInformation (mb);
         ChordAdictoProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
         const auto qi = q.slotInfo (0);
-        check (qi.degree == 2 && qi.colour == chord::Septima && qi.placement == 5, "Estado: la info del casillero se recupera");
+        check (qi.degree == 2 && qi.colour == chord::Septima && qi.placement == 1 && qi.voicing == si.voicing,
+               "Estado: la info del casillero (y su voicing) se recupera");
 
         // tocado con el proyecto: suenan las mismas notas que en el .mid
         setParam (p, "progLen", 0.0f);
@@ -346,6 +376,19 @@ int main()
         std::sort (played.begin(), played.end());
         auto expect = vlDown; std::sort (expect.begin(), expect.end());
         check (played == expect, "Progresion tocada = casillero guardado");
+
+        // Grabar tocando una octava abajo: el casillero guarda la octava
+        p.clearProgression();
+        setParam (p, "rhy3", chord::Sostenido);
+        p.setSlot (0, 2);
+        const auto normalBar = midNotes();
+        p.clearProgression();
+        p.recording = true;
+        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 40, (juce::uint8) 90) },   // E1 = iii una octava abajo
+                       { clock + 3000, juce::MidiMessage::noteOff (1, 40) } }, 8, clock);
+        p.recording = false;
+        auto lower = normalBar; for (auto& n : lower) n -= 12;
+        check (p.slotInfo (0).octave == -1 && midNotes() == lower, "Grabar una octava abajo: la progresion la guarda");
         p.clearProgression();
         setParam (p, "rhy3", chord::Sostenido);
     }

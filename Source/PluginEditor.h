@@ -56,6 +56,28 @@ private:
     void showNoteMenu (int step);
 };
 
+// Editor de voicing del pad seleccionado (el ultimo que tocaste): cada nota del acorde con su
+// octava (-2..+2), botones rapidos y un teclado chico con lo que suena.
+class VoicingEditor : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit VoicingEditor (ChordAdictoProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    int degree() const;
+
+private:
+    ChordAdictoProcessor& proc;
+    juce::TextButton invUp, invDown, openBtn, resetBtn;
+    std::vector<int> roles() const;   // funciones del color del pad, en orden
+    juce::Rectangle<float> gridArea() const;
+    juce::Rectangle<float> keysArea() const;
+    void setAt (juce::Point<float>);
+};
+
 // Franja de la progresion: un casillero por compas. Click = elegir casillero,
 // click derecho = vaciarlo, arrastrar = llevar el MIDI a la pista.
 class ProgressionStrip : public juce::Component
@@ -114,6 +136,7 @@ private:
     std::vector<std::unique_ptr<ChordPad>> pads;
     ProgressionStrip strip;
     ArpStepGrid arpGrid { proc };
+    VoicingEditor voicingEditor { proc };
 
     juce::TextButton arpFunctionsBtn { "Funciones" }, arpPresetBtn { "Presets" };
     void showArpPresetMenu();
@@ -122,7 +145,8 @@ private:
     void updateArpPresetButton();
     juce::ComboBox allColours, allRhythms, allPlacements;   // cambian el color / el ritmo de todos los pads
     juce::Label allColoursLabel;
-    juce::Label arpChordLabel;   // de que acorde se muestran las notas del arp
+    juce::Label arpChordLabel;
+    juce::Label voicingChordLabel;   // acorde del pad que se esta editando   // de que acorde se muestran las notas del arp
     void setAll (const char* prefix, int value);
     void syncAllCombo (juce::ComboBox&, const char* prefix);
 

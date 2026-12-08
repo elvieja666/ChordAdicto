@@ -130,6 +130,48 @@ inline Chord buildChord (int key, int scale, int degree, int colour, bool majorV
     return c;
 }
 
+// Funcion de cada intervalo del acorde (en el mismo orden que c.intervals):
+// 0 Fund, 1 9na/2da, 2 3ra, 3 11na/4ta, 4 5ta, 6 7ma
+inline std::vector<int> chordRoles (int colour)
+{
+    switch (colour)
+    {
+        case Septima: return { 0, 2, 4, 6 };
+        case Add9:    return { 0, 2, 4, 1 };
+        case Sus2:    return { 0, 1, 4 };
+        case Sus4:    return { 0, 3, 4 };
+        case Novena:  return { 0, 2, 4, 6, 1 };
+        case Power:   return { 0, 4, 0 };
+        case Add11:   return { 0, 2, 4, 3 };
+        case Triada:
+        default:      return { 0, 2, 4 };
+    }
+}
+
+// Funcion de una nota dentro del acorde (-1 si no es del acorde)
+inline int roleOfNote (const Chord& c, int note)
+{
+    const auto roles = chordRoles (c.colour);
+    const int rel = ((note - c.rootPc) % 12 + 12) % 12;
+    for (size_t i = 0; i < c.intervals.size() && i < roles.size(); ++i)
+        if (c.intervals[i] % 12 == rel) return roles[i];
+    return -1;
+}
+
+// Octava de cada funcion del acorde (-2..+2), indexada por funcion 0..6
+using VoiceOffsets = std::array<int, 7>;
+
+// Aplica las octavas por funcion a las voces (sin el bajo)
+inline void applyOffsets (const Chord& c, std::vector<int>& voices, const VoiceOffsets& off)
+{
+    for (auto& n : voices)
+    {
+        const int role = roleOfNote (c, n);
+        if (role >= 0) n += 12 * std::clamp (off[(size_t) role], -2, 2);
+    }
+    std::sort (voices.begin(), voices.end());
+}
+
 // ---------------------------------------------------------------------------
 //  Nombres
 // ---------------------------------------------------------------------------
@@ -385,7 +427,7 @@ inline int bassNote (const Chord& c, int centre, int lowestVoice)
 // 'previous' son las voces del ultimo acorde (sin bajo): lo usa el modo Libre y se actualiza.
 // 'home' es el acorde de tonica: lo usa el modo Fijo.
 inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::vector<int>& previous,
-                               const Chord* home = nullptr)
+                               const Chord* home = nullptr, const VoiceOffsets* offsets = nullptr)
 {
     std::vector<int> best;
     int offBass = -1;   // con voice leading apagado: el bajo una octava abajo de la fundamental
@@ -430,6 +472,13 @@ inline std::vector<int> voice (const Chord& c, const VoicingSettings& s, std::ve
         best = closeStack (selectTones (c), 0, (int) selectTones (c).size());
 
     previous = best;
+
+    // Octava de cada nota del acorde (editor de voicing del pad); el bajo queda debajo de todo
+    if (offsets != nullptr)
+    {
+        applyOffsets (c, best, *offsets);
+        while (offBass >= 0 && offBass >= best.front()) offBass -= 12;
+    }
 
     std::vector<int> out;
     if (s.bass)
