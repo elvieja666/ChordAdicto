@@ -469,7 +469,8 @@ juce::Rectangle<float> VoicingEditor::gridArea() const
 juce::Rectangle<float> VoicingEditor::keysArea() const
 {
     auto r = getLocalBounds().toFloat();
-    r.removeFromLeft (gridArea().getWidth() + 16.0f);
+    r.removeFromLeft (gridArea().getWidth() + 26.0f);
+    r.removeFromRight (12.0f);   // lugar para las flechitas
     return r.withTrimmedTop (vLabelH + 2.0f).withHeight (5 * vCellH).withTrimmedBottom (2.0f);
 }
 
@@ -516,10 +517,10 @@ void VoicingEditor::paint (juce::Graphics& g)
     if (keys.getWidth() < 40.0f) return;
     std::vector<int> sounding;
     for (int n = 0; n < 128; ++n) if (proc.isSounding (n)) sounding.push_back (n);
-    int lowNote = notes.empty() ? 48 : notes.front().note, highNote = notes.empty() ? 72 : notes.back().note;
-    if (! sounding.empty()) { lowNote = juce::jmin (lowNote, sounding.front()); highNote = juce::jmax (highNote, sounding.back()); }
+    // El rango depende solo del acorde del pad (no de lo que suena), asi el teclado no se mueve con el arp
+    const int lowNote = notes.empty() ? 48 : notes.front().note, highNote = notes.empty() ? 72 : notes.back().note;
 
-    // tantas octavas como entren (teclas blancas de ~14 px), con lo que suena centrado
+    // tantas octavas como entren (teclas blancas de ~14 px), con el acorde centrado
     const int octaves = juce::jlimit (3, 7, (int) (keys.getWidth() / (7.0f * 14.0f)));
     const int loOct = lowNote / 12, hiOct = highNote / 12;
     const int startOct = juce::jlimit (0, 10 - octaves, loOct - juce::jmax (0, octaves - (hiOct - loOct + 1)) / 2);
@@ -558,6 +559,21 @@ void VoicingEditor::paint (juce::Graphics& g)
         const auto c = colourFor (n);
         g.setColour (c.isTransparent() ? bg : c);
         g.fillRoundedRectangle (k, 2.0f);
+    }
+
+    // algo suena fuera de lo visible: flechita rosa en ese borde
+    const bool below = ! sounding.empty() && sounding.front() < lo, above = ! sounding.empty() && sounding.back() > hi;
+    g.setColour (pink);
+    const float cy = keys.getCentreY();
+    if (below)
+    {
+        juce::Path t; t.addTriangle (keys.getX() - 9.0f, cy, keys.getX() - 2.0f, cy - 6.0f, keys.getX() - 2.0f, cy + 6.0f);
+        g.fillPath (t);
+    }
+    if (above)
+    {
+        juce::Path t; t.addTriangle (keys.getRight() + 9.0f, cy, keys.getRight() + 2.0f, cy - 6.0f, keys.getRight() + 2.0f, cy + 6.0f);
+        g.fillPath (t);
     }
 }
 
