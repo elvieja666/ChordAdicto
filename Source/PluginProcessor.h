@@ -119,6 +119,7 @@ private:
     struct Settings
     {
         int key = 9, scale = chord::Menor, triggerBase = 48;
+        int soundShift = 0;   // semitonos que corre el sonido segun "Teclas de acordes"
         bool majorV = false;
         int blackKeys = 0;   // Pentatonica, Bajo del acorde, Acordes prestados, Pasan tal cual, Apagadas
         std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal o Voice leading

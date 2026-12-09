@@ -300,6 +300,33 @@ int main()
         check (none, "Tecladito: al soltar no queda nada marcado");
     }
 
+    // 2e) "Teclas de acordes" tambien corre el sonido de octava (acorde, arp, voicing del editor)
+    {
+        auto play = [&] (int key)
+        {
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, key, (juce::uint8) 80) },
+                                      { clock + 3000, juce::MidiMessage::noteOff (1, key) } }, 10, clock);
+            std::vector<int> v; for (auto& e : out) if (e.m.isNoteOn()) v.push_back (e.m.getNoteNumber());
+            std::sort (v.begin(), v.end()); return v;
+        };
+        auto shifted = [] (std::vector<int> v, int d) { for (auto& n : v) n += d; return v; };
+        const auto c2 = play (48);
+        std::vector<int> prevC2; for (auto& n : p.padVoicingNotes (0)) prevC2.push_back (n.note);
+        setParam (p, "trigOct", 2);   // C3
+        const auto c3 = play (60);
+        std::vector<int> prevC3; for (auto& n : p.padVoicingNotes (0)) prevC3.push_back (n.note);
+        check (! c2.empty() && c3 == shifted (c2, 12), "Teclas de acordes en C3: el acorde suena una octava arriba");
+        check (prevC3 == shifted (prevC2, 12), "Teclas de acordes en C3: el editor de voicing tambien");
+        setParam (p, "rhy1", chord::Arpegio);
+        setParam (p, "trigOct", 1);
+        const auto a2 = play (48);
+        setParam (p, "trigOct", 0);   // C1
+        const auto a1 = play (36);
+        check (! a2.empty() && a1 == shifted (a2, -12), "Teclas de acordes en C1: el arpegio suena una octava abajo");
+        setParam (p, "trigOct", 1);
+        setParam (p, "rhy1", chord::Sostenido);
+    }
+
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)
     {
         setParam (p, "rhy1", chord::Strum);

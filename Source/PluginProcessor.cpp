@@ -138,6 +138,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.key          = (int) get ("key");
     s.scale        = (int) get ("scale");
     s.triggerBase  = 36 + 12 * (int) get ("trigOct");
+    s.soundShift   = s.triggerBase - 48;   // la octava de acordes tambien sube o baja el sonido (C2 = sin cambio)
     s.majorV       = get ("majorV") > 0.5f;
     s.blackKeys    = (int) get ("blackKeys");
     for (int d = 0; d < numDegrees; ++d)
@@ -447,7 +448,7 @@ std::vector<int> ChordAdictoProcessor::blackKeyNotes (const Settings& s, int not
         vs.fold = false;
         const auto home = chord::buildChord (s.key, s.scale, 0, s.homeColour);
         std::vector<int> prev;
-        for (int n : chord::voice (ch, vs, prev, &home)) add (n);
+        for (int n : chord::voice (ch, vs, prev, &home)) add (n + s.soundShift);
     }
     return out;
 }
@@ -544,8 +545,8 @@ void ChordAdictoProcessor::scheduleStrums (const BlockTiming& t)
 }
 
 // Voicing del acorde segun su renglon Registro:
-//  Normal: posicion fundamental en orden del i al VII; Normal ↑ / ↓: una octava arriba / abajo;
-//  Voice leading: la inversion mas cercana al i (siempre la misma).
+//  Normal: posicion fundamental en orden del i al VII; Voice leading: la inversion mas cercana al i.
+//  "Teclas de acordes" corre todo de octava (C2 = como esta armado).
 std::vector<int> ChordAdictoProcessor::voiceFor (const Settings& s, int degree, std::vector<int>& prev) const
 {
     const int place = s.placement[(size_t) juce::jlimit (0, numDegrees - 1, degree)];
@@ -558,7 +559,10 @@ std::vector<int> ChordAdictoProcessor::voiceFor (const Settings& s, int degree, 
     const auto offsets = unpackVoicing (s.noteOctaves[(size_t) juce::jlimit (0, numDegrees - 1, degree)]);
     auto notes = chord::voice (ch, vs, prev, &home, &offsets);
 
-    return notes;
+    std::vector<int> out;
+    for (int n : notes)
+        if (n + s.soundShift >= 0 && n + s.soundShift <= 127) out.push_back (n + s.soundShift);
+    return out;
 }
 
 // Nota de un paso del arp (en negras desde el inicio del paso). Si el color del acorde
@@ -581,7 +585,7 @@ int ChordAdictoProcessor::arpHits (const Settings& s, int degree, int colour, in
     as.commonTones = isVoiceLeading (place);   // notas de arriba cerca de las del i
 
     const int pitch = chord::arp::pitchForTone (s.key, s.scale, degree, as, st.note)
-                    + 12 * st.octave + octaveShift;
+                    + 12 * st.octave + octaveShift + s.soundShift;
     if (pitch < 0 || pitch > 127) return 0;
 
     double dur = s.arpStepBeats * st.len / 4.0;
