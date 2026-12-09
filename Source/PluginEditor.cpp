@@ -182,6 +182,23 @@ int ArpStepGrid::shownColour() const
     return proc.colourOf (juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load()));
 }
 
+namespace
+{
+    // Un color por nota del acorde: 1 violeta, 3 celeste, 5 verde, 7 naranja, 9 rosa, 11 amarillo
+    juce::Colour toneColour (int note)
+    {
+        switch (note)
+        {
+            case 0:  return violet;
+            case 1:  return pink;
+            case 2:  return accent;
+            case 3:  return juce::Colour (0xfffff176);
+            case 4:  return green;
+            default: return warm;
+        }
+    }
+}
+
 void ArpStepGrid::paint (juce::Graphics& g)
 {
     const int len = proc.arpLength();
@@ -206,7 +223,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
         const bool sounds = st.on && chord::arp::toneInColour (st.note, colour);
         const float x = laneArea (0).getX() + (float) i * cw;
         const float alpha = inPattern ? 1.0f : 0.3f;
-        const auto on = (sounds ? violet : dim).withMultipliedAlpha (alpha);
+        const auto on = (sounds ? toneColour (st.note) : dim).withMultipliedAlpha (alpha);
 
         // Paso
         {
@@ -227,9 +244,9 @@ void ArpStepGrid::paint (juce::Graphics& g)
             g.fillRoundedRectangle (c, 3.0f);
             if (st.on)
             {
-                g.setColour (on.withMultipliedAlpha (0.35f));
+                g.setColour (on.withMultipliedAlpha (0.85f));
                 g.fillRoundedRectangle (c, 3.0f);
-                g.setColour ((sounds ? text : dim).withMultipliedAlpha (alpha));
+                g.setColour ((sounds ? juce::Colour (0xff16161c) : text).withMultipliedAlpha (alpha));
                 g.setFont (juce::FontOptions (cw < 26.0f ? 9.0f : 10.0f));
                 g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
                 g.drawFittedText (juce::String (chord::arp::toneNumber (st.note, colour)),
