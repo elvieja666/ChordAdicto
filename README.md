@@ -35,7 +35,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **Editor de voicing** | Muestra el **último pad que tocaste** (o en el que hiciste click). Cada nota del acorde (Fund, 3ra, 5ta, 7ma, 9na…) tiene su octava, de −2 a +2: click en la casilla o la rueda para subirla o bajarla. Por ejemplo, la 3ra +1 o la 9na −1. Se guarda por pad, sigue al acorde si cambiás el color o la tonalidad, y el bajo queda siempre abajo de todo. El tecladito muestra lo que suena (el bajo en azul oscuro). Un acorde editado lleva un * al lado del nombre. |
 | | **Abierto** | Voicing abierto (drop 2) en los 7 pads: en cada uno, la segunda nota desde arriba baja una octava, y **se ve en la grilla del editor** (esa nota pasa a −1). Al desmarcarlo, esa nota vuelve a su lugar y lo demás que hayas editado queda igual. |
 | | **Bajo** | Agrega la fundamental abajo, siempre en la misma franja (una octava debajo del registro), sin saltos de octava. |
-| Strum | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
+| Acordes (izquierda) | **Strum / Dirección** | Tiempo entre nota y nota del rasgueo, hacia arriba o hacia abajo. |
 
 ### Arpegio (por renglones, tipo Spire / Electrax)
 

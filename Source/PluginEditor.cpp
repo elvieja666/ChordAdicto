@@ -513,10 +513,11 @@ void VoicingEditor::paint (juce::Graphics& g)
     // teclado: lo que suena (el bajo mas oscuro)
     auto keys = keysArea();
     if (notes.empty() || keys.getWidth() < 40.0f) return;
-    int lo = notes.front().note, hi = notes.back().note;
-    lo = (lo / 12) * 12;
-    hi = juce::jmax (hi, lo + 35);
-    hi = (hi / 12) * 12 + 11;
+    // tantas octavas como entren (teclas blancas de ~14 px), con el acorde centrado
+    const int octaves = juce::jlimit (3, 7, (int) (keys.getWidth() / (7.0f * 14.0f)));
+    const int loOct = notes.front().note / 12, hiOct = notes.back().note / 12;
+    const int startOct = juce::jlimit (0, 10 - octaves, loOct - juce::jmax (0, octaves - (hiOct - loOct + 1)) / 2);
+    int lo = startOct * 12, hi = lo + octaves * 12 - 1;
     auto isBlack = [] (int n) { const int pc = n % 12; return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; };
     int whites = 0;
     for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
@@ -799,11 +800,11 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     toggle ("bass", "Bajo");
     static_cast<juce::ToggleButton*> (controls.at ("bass")->control.get())
         ->setTooltip ("Agrega la fundamental una octava abajo del acorde.");
-    knob ("strum", "Tiempo");
+    knob ("strum", "Strum");
     if (auto* sl = dynamic_cast<juce::Slider*> (controls.at ("strum")->control.get()))
     {
         sl->setSliderStyle (juce::Slider::LinearHorizontal);
-        sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
+        sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
         controls.at ("strum")->label->setJustificationType (juce::Justification::centredLeft);
     }
     arpChordLabel.setFont (juce::FontOptions (12.0f));
@@ -1045,16 +1046,7 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
         g.drawText (title, r.reduced (14, 6).removeFromTop (16), juce::Justification::centredLeft);
     };
     section (sectionAcorde,  "ACORDES", green);
-    if (! sectionAcorde.isEmpty())
-    {
-        g.setColour (dim);
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawFittedText (juce::CharPointer_UTF8 ("Toc\xc3\xa1 un pad para escucharlo, arrastralo a la pista para llevarte el acorde."),
-                          sectionAcorde.reduced (14, 0).withTrimmedTop (30).withHeight (padH - 60),
-                          juce::Justification::topLeft, 5);
-    }
     section (sectionVoicing, "VOICING", accent);
-    section (sectionRitmo,   "STRUM",   warm);
     section (sectionArp,     "ARPEGIO", violet);
 
 
@@ -1104,6 +1096,17 @@ void ChordAdictoEditor::resized()
         allPlacements.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);   // segundo: registro
         allRhythms.setBounds (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);   // tercero: ritmo
         allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
+
+        // Strum, en la columna de Acordes (debajo del titulo)
+        auto st = juce::Rectangle<int> (c.getX() + 12, c.getY() + 28, c.getWidth() - 22, colourRowY - 26 - (c.getY() + 28));
+        auto& strum = *controls.at ("strum");
+        strum.label->setBounds (st.removeFromTop (16));
+        strum.control->setBounds (st.removeFromTop (24));
+        st.removeFromTop (6);
+        controls.at ("strumDir")->control->setBounds (st.removeFromTop (24));
+        controls.at ("strumDir")->label->setVisible (false);
+        if (auto* cb = dynamic_cast<juce::ComboBox*> (controls.at ("strumDir")->control.get()))
+            cb->setTooltip (juce::String::fromUTF8 ("Direcci\xc3\xb3n del strum: de la nota m\xc3\xa1s grave a la m\xc3\xa1s aguda (Arriba) o al rev\xc3\xa9s (Abajo)."));
     }
     const int padW = (padRow.getWidth() - gap * (ChordAdictoProcessor::numDegrees - 1)) / ChordAdictoProcessor::numDegrees;
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
@@ -1123,8 +1126,7 @@ void ChordAdictoEditor::resized()
 
     // Secciones
     auto row = area.removeFromTop (sectionH);
-    sectionRitmo   = row.removeFromRight (250);  row.removeFromRight (gap);
-    sectionVoicing = row;
+    sectionVoicing = row;   // de punta a punta
     {
         auto r = sectionVoicing.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (8);
         auto left = r.removeFromLeft (leftColW - 14);
@@ -1134,18 +1136,6 @@ void ChordAdictoEditor::resized()
         controls.at ("bass")->control->setBounds (left.removeFromTop (26));
         r.removeFromLeft (gap);
         voicingEditor.setBounds (r);
-    }
-    {
-        auto r = sectionRitmo.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (8);
-        auto& strum = *controls.at ("strum");
-        auto a = r.removeFromTop (40);
-        strum.label->setBounds (a.removeFromLeft (64));
-        strum.control->setBounds (a);
-        r.removeFromTop (6);
-        auto& dir = *controls.at ("strumDir");
-        auto b = r.removeFromTop (30);
-        dir.label->setBounds (b.removeFromLeft (64));
-        dir.control->setBounds (b);
     }
 
     area.removeFromTop (gap);
