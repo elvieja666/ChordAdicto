@@ -5,7 +5,9 @@
 #include <atomic>
 #include "ChordEngine.h"
 
-class ChordAdictoProcessor : public juce::AudioProcessor
+class ChordAdictoProcessor : public juce::AudioProcessor,
+                             private juce::AudioProcessorValueTreeState::Listener,
+                             private juce::AsyncUpdater
 {
 public:
     static constexpr int numDegrees = 7;
@@ -13,7 +15,7 @@ public:
     static constexpr int maxNotes   = 8;
 
     ChordAdictoProcessor();
-    ~ChordAdictoProcessor() override = default;
+    ~ChordAdictoProcessor() override;
 
     // AudioProcessor ---------------------------------------------------------
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -72,7 +74,17 @@ public:
     std::vector<VoicedNote> padVoicingNotes (int degree) const;
     enum VoicingAction { InvertUp = 0, InvertDown, OpenDrop2, ResetVoicing };
     void padVoicingAction (int degree, int action);
+    // "Abierto": baja una octava la segunda nota desde arriba en los 7 pads (se ve en la grilla del editor);
+    // al apagarlo, esa nota vuelve a su lugar sin tocar el resto de lo editado
+    void syncOpen();
+    bool usesFlats() const;   // la tonalidad se escribe con bemoles
     std::atomic<int> voicingVersion { 0 };
+private:
+    std::array<std::atomic<int>, 7> openRole;   // que nota bajo "Abierto" en cada pad (-1 ninguna)
+    std::atomic<bool> openApplied { false };
+    void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
+    void handleAsyncUpdate() override { syncOpen(); }
+public:
     SlotInfo slotInfo (int slot) const;
     void setSlot (int slot, int degree);           // con el color, ritmo y registro actuales de ese pad
     juce::String slotChordName (int slot) const;

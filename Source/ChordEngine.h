@@ -55,9 +55,9 @@ inline bool usesFlats (int key, int scale)
 }
 
 // Nombre de nota como en Logic (C3 = 60)
-inline std::string noteName (int n)
+inline std::string noteName (int n, bool flats = false)
 {
-    return std::string (pcName (n)) + std::to_string (n / 12 - 2);
+    return std::string (pcName (n, flats)) + std::to_string (n / 12 - 2);
 }
 
 // ---------------------------------------------------------------------------

@@ -246,6 +246,45 @@ int main()
         setParam (p, "chordCol1", chord::Triada);
     }
 
+    // 2c) "Abierto": se ve en la grilla del editor (la segunda desde arriba en -1) y al apagarlo vuelve
+    {
+        auto voices = [&p] (int d) { std::vector<int> v; for (auto& n : p.padVoicingNotes (d)) if (n.role >= 0) v.push_back (n.note); return v; };
+        for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
+        p.setPadOffset (0, 0, 1);   // una edicion propia en el i: la fundamental arriba
+        std::array<std::vector<int>, 7> before;
+        for (int d = 0; d < 7; ++d) before[(size_t) d] = voices (d);
+
+        setParam (p, "open", 1.0f); p.syncOpen();
+        bool ok = true;
+        for (int d = 0; d < 7; ++d)
+        {
+            const auto& b = before[(size_t) d];
+            auto expect = b; expect[expect.size() - 2] -= 12; std::sort (expect.begin(), expect.end());
+            ok &= voices (d) == expect;
+        }
+        check (ok, "Abierto: la segunda desde arriba baja una octava en los 7 pads");
+        int minusOnes = 0;
+        for (int role = 0; role < 7; ++role) minusOnes += p.padOffset (3, role) == -1;
+        check (minusOnes == 1, "Abierto: se ve en la grilla (una nota en -1)");
+
+        // sesion con Abierto prendido: al abrirla no se aplica dos veces
+        {
+            juce::MemoryBlock mb; p.getStateInformation (mb);
+            ChordAdictoProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); q.syncOpen();
+            bool same = true;
+            for (int d = 0; d < 7; ++d) for (int role = 0; role < 7; ++role) same &= q.padOffset (d, role) == p.padOffset (d, role);
+            check (same, "Abierto: al reabrir la sesion queda igual");
+        }
+
+        p.setPadOffset (4, 4, p.padOffset (4, 4) + 1);   // otra edicion con Abierto prendido
+        setParam (p, "open", 0.0f); p.syncOpen();
+        ok = true;
+        for (int d = 0; d < 7; ++d) if (d != 4) ok &= voices (d) == before[(size_t) d];
+        check (ok && p.padOffset (0, 0) == 1, "Abierto apagado: todo vuelve como estaba (y la edicion propia queda)");
+        check (p.padOffset (4, 4) == 1, "Abierto apagado: lo editado con Abierto prendido se mantiene");
+        for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
+    }
+
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)
     {
         setParam (p, "rhy1", chord::Strum);

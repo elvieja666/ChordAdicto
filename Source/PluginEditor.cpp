@@ -522,7 +522,7 @@ void VoicingEditor::paint (juce::Graphics& g)
         g.drawText (roleShort (role, colour), juce::Rectangle<float> (x, area.getY(), colW, vLabelH), juce::Justification::centred);
 
         juce::String noteName;
-        for (auto& n : notes) if (n.role == role) noteName = juce::String (chord::noteName (n.note));
+        for (auto& n : notes) if (n.role == role) noteName = juce::String (chord::noteName (n.note, proc.usesFlats()));
 
         for (int row = 0; row < 5; ++row)
         {
