@@ -187,6 +187,30 @@ int ChordAdictoProcessor::padOffset (int degree, int role) const
     return unpackVoicing (padVoicing[(size_t) degree].load())[(size_t) role];
 }
 
+// Cuantas octavas corre el Registro del pad cada nota respecto de la posicion fundamental (Normal).
+// En Normal es 0; en Voice leading, por ejemplo, -1 en la 5ta y la 7ma si el voice leading las bajo.
+int ChordAdictoProcessor::placementOffset (int degree, int role) const
+{
+    if (degree < 0 || degree >= numDegrees || role < 0 || role > 6) return 0;
+    auto s = readSettings();
+    if (! isVoiceLeading (s.placement[(size_t) degree])) return 0;
+    s.voicing.bass = false;
+    s.noteOctaves[(size_t) degree] = neutralVoicing;
+    const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
+    auto pitchOf = [&] (const std::vector<int>& notes)
+    {
+        for (int n : notes) if (chord::roleOfNote (ch, n) == role) return n;
+        return -1;
+    };
+    std::vector<int> prev;
+    const int vl = pitchOf (voiceFor (s, degree, prev));
+    s.placement[(size_t) degree] = PlaceNormal;
+    prev.clear();
+    const int normal = pitchOf (voiceFor (s, degree, prev));
+    if (vl < 0 || normal < 0) return 0;
+    return (int) std::floor ((vl - normal) / 12.0 + 0.5);
+}
+
 void ChordAdictoProcessor::setPadOffset (int degree, int role, int octave)
 {
     if (degree < 0 || degree >= numDegrees || role < 0 || role > 6) return;

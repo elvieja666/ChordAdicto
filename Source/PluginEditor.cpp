@@ -490,7 +490,8 @@ void VoicingEditor::paint (juce::Graphics& g)
     {
         const int role = rs[c];
         const float x = area.getX() + (float) c * colW;
-        const int off = proc.padOffset (d, role);
+        // altura respecto de la posicion fundamental: lo que movio el voice leading + lo que editaste
+        const int off = juce::jlimit (-2, 2, proc.padOffset (d, role) + proc.placementOffset (d, role));
         g.setColour (dim);
         g.setFont (juce::FontOptions (11.0f));
         g.drawText (roleShort (role, colour), juce::Rectangle<float> (x, area.getY(), colW, vLabelH), juce::Justification::centred);
@@ -584,9 +585,11 @@ void VoicingEditor::setAt (juce::Point<float> p)
     if (rs.empty() || ! area.contains (p) || p.y < area.getY() + vLabelH + 2.0f) return;
     const int c = juce::jlimit (0, (int) rs.size() - 1, (int) ((p.x - area.getX()) / (area.getWidth() / (float) rs.size())));
     const int row = juce::jlimit (0, 4, (int) ((p.y - area.getY() - vLabelH - 2.0f) / vCellH));
-    if (proc.padOffset (degree(), rs[(size_t) c]) != 2 - row)
+    const int role = rs[(size_t) c];
+    const int base = proc.placementOffset (degree(), role);
+    if (proc.padOffset (degree(), role) + base != 2 - row)
     {
-        proc.setPadOffset (degree(), rs[(size_t) c], 2 - row);
+        proc.setPadOffset (degree(), role, 2 - row - base);
         repaint();
     }
 }

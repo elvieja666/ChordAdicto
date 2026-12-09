@@ -359,6 +359,35 @@ int main()
     }
 
     flush (p, ph, clock);
+    // 2g) La grilla del voicing muestra lo que movio el voice leading (respecto de Normal)
+    {
+        auto pitches = [&p] (int d)
+        {
+            std::map<int, int> m;
+            for (auto& n : p.padVoicingNotes (d)) if (n.role >= 0) m[n.role] = n.note;
+            return m;
+        };
+        int moved = 0;
+        bool consistent = true;
+        for (int d = 0; d < 7; ++d)
+        {
+            p.resetPadVoicing (d);
+            setParam (p, ("place" + juce::String (d + 1)).toRawUTF8(), 0);
+            const auto normal = pitches (d);
+            setParam (p, ("place" + juce::String (d + 1)).toRawUTF8(), 1);
+            const auto vl = pitches (d);
+            for (auto& [role, note] : vl)
+            {
+                const int off = p.placementOffset (d, role);
+                consistent &= normal.count (role) && note == normal.at (role) + 12 * off;
+                moved += off != 0;
+            }
+            setParam (p, ("place" + juce::String (d + 1)).toRawUTF8(), 0);
+        }
+        check (consistent && moved > 0, "Voicing: la grilla muestra cuanto movio el voice leading cada nota");
+        check (p.placementOffset (3, 0) == 0 && p.placementOffset (3, 4) == 0, "Voicing: en Normal no hay corrimiento");
+    }
+
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)
     {
         setParam (p, "rhy1", chord::Strum);

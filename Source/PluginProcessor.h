@@ -58,6 +58,7 @@ public:
 
     // Voicing por pad: octava (-2..+2) de cada nota del acorde, por funcion (0 Fund, 1 9na, 2 3ra, 3 11na, 4 5ta, 6 7ma)
     int  padOffset (int degree, int role) const;
+    int  placementOffset (int degree, int role) const;   // lo que corre el Registro (voice leading) esa nota, en octavas
     void setPadOffset (int degree, int role, int octave);
     void resetPadVoicing (int degree);
     bool padVoicingEdited (int degree) const;
