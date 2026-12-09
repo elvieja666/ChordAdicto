@@ -105,6 +105,16 @@ private:
 };
 
 // ============================================================================
+// Boton chico con una flecha curva (deshacer / rehacer)
+class ArrowButton : public juce::Button
+{
+public:
+    ArrowButton (const juce::String& name, bool redo) : juce::Button (name), isRedo (redo) {}
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+private:
+    bool isRedo;
+};
+
 class ChordAdictoEditor : public juce::AudioProcessorEditor,
                           private juce::Timer
 {
@@ -114,6 +124,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -146,6 +157,11 @@ private:
     VoicingEditor voicingEditor { proc };
 
     juce::TextButton arpFunctionsBtn { "Funciones" }, arpPresetBtn { "Presets" };
+    ArrowButton arpUndoBtn { "Deshacer", false }, arpRedoBtn { "Rehacer", true };
+    void arpUndo();
+    void arpRedo();
+    void arpCopy();
+    void arpPaste();
     void showArpPresetMenu();
     void askArpPresetName();
     void saveArpPresetAs (const juce::String& name);

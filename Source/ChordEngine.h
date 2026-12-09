@@ -862,13 +862,18 @@ namespace arp
 
     // ---- Funciones sobre el piano roll -------------------------------------
     enum Function { FnDuplicate = 0, FnMirror, FnRotateLeft, FnRotateRight, FnReverse, FnShuffle,
-                    FnAllLegato, FnAllShort, FnOctaveUp, FnOctaveDown, FnInit, FnClear, numFunctions };
+                    FnAllLegato, FnAllShort, FnOctaveUp, FnOctaveDown,
+                    FnNotesUp, FnNotesDown, FnRandomNotes, FnRandomOctaves, FnRandomLengths, FnHalve,
+                    FnInit, FnClear, numFunctions };
 
     inline const char* functionName (int f)
     {
         static const char* n[] = { "Duplicar", "Duplicar en espejo", "Rotar a la izquierda", "Rotar a la derecha",
                                    "Invertir el orden", "Mezclar", "Todos ligados", "Todos cortos",
-                                   "Todo una octava arriba", "Todo una octava abajo", "Reiniciar", "Borrar todo" };
+                                   "Todo una octava arriba", "Todo una octava abajo",
+                                   "Subir las notas (1 \xe2\x86\x92 3 \xe2\x86\x92 5...)", "Bajar las notas (5 \xe2\x86\x92 3 \xe2\x86\x92 1...)",
+                                   "Notas al azar", "Octavas al azar", "Largos al azar", "Mitad (quedan los primeros pasos)",
+                                   "Reiniciar", "Borrar todo" };
         return n[std::clamp (f, 0, (int) numFunctions - 1)];
     }
 
@@ -1062,11 +1067,53 @@ namespace arp
         return v;
     }
 
-    inline int applyLanes (int fn, Lanes& g, int len, unsigned seed = 1)
+    // colour: color del acorde que se esta editando (para subir/bajar y las notas al azar); -1 = todas
+    inline int applyLanes (int fn, Lanes& g, int len, unsigned seed = 1, int colour = -1)
     {
         len = std::clamp (len, 1, maxSteps);
+        unsigned x = seed ? seed : 1u;
+        auto rnd = [&x] (int n) { x = x * 1664525u + 1013904223u; return (int) ((x >> 16) % (unsigned) std::max (1, n)); };
+        std::vector<int> notes = colour >= 0 ? colourNotes (colour) : laneNotes();
+        if (notes.empty()) notes = laneNotes();
         switch (fn)
         {
+            case FnNotesUp: case FnNotesDown:   // cada nota pasa a la siguiente (o anterior) del acorde
+            {
+                const int d = fn == FnNotesUp ? 1 : -1;
+                const int n = (int) notes.size();
+                auto moved = [&] (const LaneStep& st, LaneStep& out)
+                {
+                    auto it = std::find (notes.begin(), notes.end(), st.note);
+                    int idx = it == notes.end() ? 0 : (int) (it - notes.begin());
+                    int oct = st.octave;
+                    idx += d;
+                    if (idx >= n) { idx = 0; ++oct; }
+                    if (idx < 0)  { idx = n - 1; --oct; }
+                    out = st; out.note = notes[(size_t) idx]; out.octave = oct;
+                    return std::abs (oct) <= 2;
+                };
+                for (int i = 0; i < len; ++i)   // si alguna se sale del rango, no se mueve nada
+                {
+                    LaneStep t;
+                    if (g[(size_t) i].on && ! moved (g[(size_t) i], t)) return len;
+                }
+                for (int i = 0; i < len; ++i) if (g[(size_t) i].on) moved (g[(size_t) i], g[(size_t) i]);
+                return len;
+            }
+            case FnRandomNotes:
+                for (int i = 0; i < len; ++i) if (g[(size_t) i].on) g[(size_t) i].note = notes[(size_t) rnd ((int) notes.size())];
+                return len;
+            case FnRandomOctaves:   // casi siempre 0, a veces +1 o -1
+                for (int i = 0; i < len; ++i)
+                    if (g[(size_t) i].on) { const int r = rnd (6); g[(size_t) i].octave = r < 4 ? 0 : (r == 4 ? 1 : -1); }
+                return len;
+            case FnRandomLengths:
+            {
+                static const int opts[] = { 1, 2, 3, 4, 4, lenLegato };
+                for (int i = 0; i < len; ++i) if (g[(size_t) i].on) g[(size_t) i].len = opts[rnd (6)];
+                return len;
+            }
+            case FnHalve: return std::max (1, len / 2);
             case FnDuplicate:
             {
                 const int n = std::min (len * 2, maxSteps);
@@ -1083,15 +1130,8 @@ namespace arp
             case FnRotateRight: std::rotate (g.begin(), g.begin() + len - 1, g.begin() + len); return len;
             case FnReverse:     std::reverse (g.begin(), g.begin() + len);                     return len;
             case FnShuffle:
-            {
-                unsigned x = seed ? seed : 1u;
-                for (int i = len - 1; i > 0; --i)
-                {
-                    x = x * 1664525u + 1013904223u;
-                    std::swap (g[(size_t) i], g[(size_t) ((x >> 16) % (unsigned) (i + 1))]);
-                }
+                for (int i = len - 1; i > 0; --i) std::swap (g[(size_t) i], g[(size_t) rnd (i + 1)]);
                 return len;
-            }
             case FnAllLegato: for (int i = 0; i < len; ++i) g[(size_t) i].len = lenLegato; return len;
             case FnAllShort:  for (int i = 0; i < len; ++i) g[(size_t) i].len = 2;         return len;
             case FnOctaveUp: case FnOctaveDown:

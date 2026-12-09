@@ -1029,6 +1029,41 @@ int main()
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
     }
 
+    // 11i) Deshacer / rehacer y copiar / pegar el patron del arp
+    {
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } });
+        p.arpHistoryCommit();
+        const auto a = p.getArpLanes(); const int aLen = p.arpLength();
+        auto st = p.getArpStep (1); st.octave = 1; p.setArpStep (1, st);
+        p.arpHistoryCommit();
+        const auto b = p.getArpLanes();
+        check (p.arpCanUndo() && p.arpUndo() && p.getArpLanes() == a, "Deshacer: vuelve el paso como estaba");
+        check (p.arpCanRedo() && p.arpRedo() && p.getArpLanes() == b, "Rehacer: vuelve el cambio");
+
+        p.arpApply (chord::arp::FnDuplicate);
+        check (p.arpLength() == 8 && p.arpUndo() && p.arpLength() == aLen && p.getArpLanes() == b, "Deshacer una funcion: vuelve el patron y el largo");
+        p.arpRedo(); p.arpUndo();
+
+        // arrastrar con el mouse apretado: todo el gesto es un solo paso para deshacer
+        for (int k = 0; k < 4; ++k) { auto s2 = p.getArpStep (k); s2.len = 2; p.setArpStep (k, s2); p.arpHistoryPoll (true); }
+        p.arpHistoryPoll (false); juce::Thread::sleep (320); p.arpHistoryPoll (false);
+        p.arpUndo();
+        check (p.getArpLanes() == b, "Deshacer: un arrastre entero se deshace de una vez");
+        check (p.arpCanRedo(), "Rehacer: disponible despues de deshacer");
+
+        // un cambio nuevo despues de deshacer borra lo que se podia rehacer
+        auto s3 = p.getArpStep (0); s3.note = 4; p.setArpStep (0, s3); p.arpHistoryCommit();
+        check (! p.arpCanRedo(), "Cambio nuevo: ya no hay nada para rehacer");
+
+        // copiar / pegar como texto
+        const auto txt = p.arpPatternToText();
+        const auto before = p.getArpLanes(); const int beforeLen = p.arpLength();
+        p.arpApply (chord::arp::FnClear); p.setArpLength (3); p.arpHistoryCommit();
+        check (p.arpPatternFromText (txt) && p.getArpLanes() == before && p.arpLength() == beforeLen, "Pegar: vuelve el patron copiado (con el largo)");
+        check (! p.arpPatternFromText ("hola"), "Pegar texto que no es un patron: no hace nada");
+        check (p.arpUndo() && p.arpLength() == 3, "Deshacer pegar");
+    }
+
     // 12) Arrastrar un pad: un compas de ese acorde
     {
         auto countIn = [] (const juce::File& f, double& lastBeat)

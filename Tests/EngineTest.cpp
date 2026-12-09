@@ -390,6 +390,23 @@ int main()
         applyLanes (FnClear, l, 4);                 assert (! l[0].on && ! l[3].on);
         assert (applyLanes (FnInit, l, 4) == 16);
 
+        // subir / bajar las notas dentro del acorde (triada: 1 -> 3 -> 5 -> 1 una octava arriba)
+        arriba(); applyLanes (FnNotesUp, l, 4, 1, Triada);
+        assert (l[0].note == 2 && l[1].note == 4 && l[2].note == 0 && l[2].octave == 1 && l[3].note == 2 && l[3].octave == 1);
+        applyLanes (FnNotesDown, l, 4, 1, Triada);
+        assert (l[0].note == 0 && l[0].octave == 0 && l[2].note == 4 && l[2].octave == 0 && l[3].note == 0 && l[3].octave == 1);
+        arriba(); l[3].octave = 2; l[3].note = 4; applyLanes (FnNotesUp, l, 4, 1, Triada);
+        assert (l[3].note == 4 && l[3].octave == 2 && l[0].note == 0);   // la de arriba no entra: no se mueve nada
+        arriba(); applyLanes (FnNotesUp, l, 4, 1, Septima); assert (l[2].note == 6 && l[2].octave == 0);   // en 7ma: 5 -> 7
+        // al azar: solo notas del color, octavas -1..1, largos validos
+        for (unsigned seed = 1; seed < 40; ++seed)
+        {
+            arriba(); applyLanes (FnRandomNotes, l, 4, seed, Triada); applyLanes (FnRandomOctaves, l, 4, seed); applyLanes (FnRandomLengths, l, 4, seed);
+            for (int i = 0; i < 4; ++i)
+                assert (toneInColour (l[(size_t) i].note, Triada) && std::abs (l[(size_t) i].octave) <= 1 && l[(size_t) i].len >= 1 && l[(size_t) i].len <= lenLegato);
+        }
+        arriba(); assert (applyLanes (FnHalve, l, 16) == 8 && applyLanes (FnHalve, l, 1) == 1);
+
         // piano roll -> renglones: la mas aguda de cada paso
         Roll r {};
         r[0][(size_t) toneRow (0)] = 4; r[0][(size_t) toneRow (11)] = 4; r[2][(size_t) toneRow (-8)] = 12;

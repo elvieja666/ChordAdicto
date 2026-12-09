@@ -96,6 +96,17 @@ public:
     int  arpLength() const;
     void setArpLength (int len);
     void arpApply (int function);                  // duplicar, espejo, rotar, ...
+
+    // Deshacer / rehacer de la grilla del arp (hilo de la interfaz). arpHistoryPoll se llama seguido desde
+    // la interfaz: cuando la grilla cambia y se suelta el mouse, el estado anterior queda en el historial.
+    void arpHistoryPoll (bool mouseDown);
+    void arpHistoryCommit();                       // guarda ya lo pendiente (antes de una funcion, preset, etc.)
+    bool arpUndo();
+    bool arpRedo();
+    bool arpCanUndo() const;
+    bool arpCanRedo() const { return ! arpRedoStack.empty(); }
+    juce::String arpPatternToText() const;         // para copiar y pegar
+    bool arpPatternFromText (const juce::String&);
     int  colourOf (int degree) const { return colourFor (degree); }
     juce::String chordNameAt (int degree) const { return chordNameFor (degree); }
 
@@ -111,6 +122,20 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+    struct ArpSnapshot
+    {
+        chord::arp::Lanes lanes {};
+        int len = 16;
+        bool operator== (const ArpSnapshot& o) const { return len == o.len && lanes == o.lanes; }
+        bool operator!= (const ArpSnapshot& o) const { return ! (*this == o); }
+    };
+    ArpSnapshot arpSnapshot() const { return { getArpLanes(), arpLength() }; }
+    void arpRestore (const ArpSnapshot& s) { setArpLanes (s.lanes, s.len); arpStable = s; arpHasStable = true; }
+    std::vector<ArpSnapshot> arpUndoStack, arpRedoStack;
+    ArpSnapshot arpStable;
+    bool arpHasStable = false;
+    juce::uint32 arpPendingSince = 0;
 
     struct Settings
     {

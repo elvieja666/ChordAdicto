@@ -820,20 +820,51 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     {
         arpFunctionsBtn.onClick = [this]
         {
+            proc.arpHistoryCommit();
             juce::PopupMenu m;
+            const bool mac = (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::MacOSX) != 0;
+            const juce::String cmd = mac ? juce::String::fromUTF8 ("\xe2\x8c\x98") : juce::String ("Ctrl+");
+            {
+                juce::PopupMenu::Item u ("Deshacer"); u.setID (1001).setEnabled (proc.arpCanUndo());
+                u.shortcutKeyDescription = cmd + "Z";
+                m.addItem (u);
+                juce::PopupMenu::Item rd ("Rehacer"); rd.setID (1002).setEnabled (proc.arpCanRedo());
+                rd.shortcutKeyDescription = mac ? juce::String::fromUTF8 ("\xe2\x87\xa7\xe2\x8c\x98Z") : juce::String ("Ctrl+Shift+Z");
+                m.addItem (rd);
+            }
+            m.addSeparator();
+            m.addItem (juce::PopupMenu::Item (juce::String::fromUTF8 ("Copiar patr\xc3\xb3n")).setID (1003));
+            m.addItem (juce::PopupMenu::Item (juce::String::fromUTF8 ("Pegar patr\xc3\xb3n")).setID (1004)
+                           .setEnabled (juce::SystemClipboard::getTextFromClipboard().trim().startsWith ("ChordAdictoArp:")));
+            m.addSeparator();
             for (int f = 0; f < chord::arp::numFunctions; ++f)
             {
-                if (f == chord::arp::FnAllLegato || f == chord::arp::FnInit) m.addSeparator();
+                if (f == chord::arp::FnAllLegato || f == chord::arp::FnNotesUp || f == chord::arp::FnRandomNotes || f == chord::arp::FnInit)
+                    m.addSeparator();
                 m.addItem (f + 1, juce::String::fromUTF8 (chord::arp::functionName (f)));
             }
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&arpFunctionsBtn),
                 [safe = juce::Component::SafePointer<ChordAdictoEditor> (this)] (int result)
                 {
                     if (safe == nullptr || result == 0) return;
-                    safe->proc.arpApply (result - 1);
+                    switch (result)
+                    {
+                        case 1001: safe->arpUndo(); break;
+                        case 1002: safe->arpRedo(); break;
+                        case 1003: safe->arpCopy(); break;
+                        case 1004: safe->arpPaste(); break;
+                        default:   safe->proc.arpApply (result - 1); break;
+                    }
                     safe->arpGrid.repaint();
                 });
         };
+        arpUndoBtn.onClick = [this] { arpUndo(); };
+        arpRedoBtn.onClick = [this] { arpRedo(); };
+        arpUndoBtn.setTooltip (juce::String::fromUTF8 ("Deshacer el \xc3\xbaltimo cambio en el arpegio (\xe2\x8c\x98Z)"));
+        arpRedoBtn.setTooltip (juce::String::fromUTF8 ("Rehacer (\xe2\x87\xa7\xe2\x8c\x98Z)"));
+        addAndMakeVisible (arpUndoBtn);
+        addAndMakeVisible (arpRedoBtn);
+        setWantsKeyboardFocus (true);
         addAndMakeVisible (arpFunctionsBtn);
     }
 
@@ -996,6 +1027,9 @@ void ChordAdictoEditor::syncAllCombo (juce::ComboBox& box, const char* prefix)
 
 void ChordAdictoEditor::timerCallback()
 {
+    proc.arpHistoryPoll (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown());
+    if (arpUndoBtn.isEnabled() != proc.arpCanUndo()) arpUndoBtn.setEnabled (proc.arpCanUndo());
+    if (arpRedoBtn.isEnabled() != proc.arpCanRedo()) arpRedoBtn.setEnabled (proc.arpCanRedo());
     if (allOpen.getToggleState() != allOn ("open")) allOpen.setToggleState (allOn ("open"), juce::dontSendNotification);
     if (allBass.getToggleState() != allOn ("bass")) allBass.setToggleState (allOn ("bass"), juce::dontSendNotification);
     if (allVL.getToggleState() != allOn ("place")) allVL.setToggleState (allOn ("place"), juce::dontSendNotification);
@@ -1156,12 +1190,55 @@ void ChordAdictoEditor::resized()
         for (auto& [id, w] : cols)
             place (id, arpRow.removeFromLeft (w).withTrimmedRight (6));
         controls.at ("arpLatch")->control->setBounds (arpRow.removeFromLeft (80).withTrimmedTop (16));
-        arpFunctionsBtn.setBounds (arpRow.removeFromLeft (110).withTrimmedTop (18).withTrimmedBottom (2));
+        arpFunctionsBtn.setBounds (arpRow.removeFromLeft (100).withTrimmedTop (18).withTrimmedBottom (2));
+        arpRow.removeFromLeft (4);
+        arpUndoBtn.setBounds (arpRow.removeFromLeft (28).withTrimmedTop (18).withTrimmedBottom (2));
+        arpRow.removeFromLeft (2);
+        arpRedoBtn.setBounds (arpRow.removeFromLeft (28).withTrimmedTop (18).withTrimmedBottom (2));
         arpRow.removeFromLeft (6);
         arpPresetBtn.setBounds (arpRow.removeFromLeft (200).withTrimmedTop (18).withTrimmedBottom (2));
         arpChordLabel.setBounds (arpRow.withTrimmedTop (18).withTrimmedBottom (2));
     }
 
+}
+
+// ---- Deshacer / rehacer / copiar / pegar (arp) ------------------------------------
+void ChordAdictoEditor::arpUndo()  { if (proc.arpUndo()) arpGrid.repaint(); }
+void ChordAdictoEditor::arpRedo()  { if (proc.arpRedo()) arpGrid.repaint(); }
+void ChordAdictoEditor::arpCopy()  { juce::SystemClipboard::copyTextToClipboard (proc.arpPatternToText()); }
+void ChordAdictoEditor::arpPaste() { if (proc.arpPatternFromText (juce::SystemClipboard::getTextFromClipboard())) arpGrid.repaint(); }
+
+bool ChordAdictoEditor::keyPressed (const juce::KeyPress& k)
+{
+    const auto mods = k.getModifiers();
+    const int code = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) k.getKeyCode());
+    if (! mods.isCommandDown()) return false;
+    if (code == 'z' && mods.isShiftDown()) { arpRedo(); return true; }
+    if (code == 'z') { arpUndo(); return true; }
+    if (code == 'y') { arpRedo(); return true; }
+    return false;
+}
+
+void ArrowButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (down ? panel2.brighter (0.2f) : (over && isEnabled() ? panel2.brighter (0.1f) : panel2));
+    g.fillRoundedRectangle (r, 4.0f);
+    const auto c = r.getCentre();
+    const float rad = juce::jmin (r.getWidth(), r.getHeight()) * 0.24f;
+    const bool cw = ! isRedo;   // (dibujado en espejo: rehacer gira para la derecha)
+    juce::Path arc;
+    // arco de 3/4 de vuelta abierto arriba; la punta en un extremo
+    const float a0 = cw ? -juce::MathConstants<float>::pi * 0.15f : juce::MathConstants<float>::pi * 0.15f;
+    const float a1 = cw ? juce::MathConstants<float>::pi * 1.25f : -juce::MathConstants<float>::pi * 1.25f;
+    arc.addCentredArc (c.x, c.y + 1.0f, rad, rad, 0.0f, a1, a0, true);
+    g.setColour ((isEnabled() ? ::text : dim).withAlpha (isEnabled() ? 0.95f : 0.4f));
+    g.strokePath (arc, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const auto tip = arc.getCurrentPosition();
+    const float dir = cw ? 1.0f : -1.0f;
+    juce::Path head;
+    head.addTriangle (tip.x + dir * 3.5f, tip.y, tip.x - dir * 1.5f, tip.y - 3.5f, tip.x - dir * 1.5f, tip.y + 3.5f);
+    g.fillPath (head);
 }
 
 // ---- Presets del arp ------------------------------------------------------------

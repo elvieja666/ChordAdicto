@@ -1108,9 +1108,83 @@ void ChordAdictoProcessor::setArpLength (int len)
 
 void ChordAdictoProcessor::arpApply (int function)
 {
+    arpHistoryCommit();
     auto g = getArpLanes();
-    const int len = chord::arp::applyLanes (function, g, arpLength(), (unsigned) juce::Time::getMillisecondCounter());
+    const int len = chord::arp::applyLanes (function, g, arpLength(), (unsigned) juce::Time::getMillisecondCounter(),
+                                            colourOf (juce::jlimit (0, numDegrees - 1, arpDegree.load())));
     setArpLanes (g, len);
+    arpHistoryCommit();
+}
+
+// ---- Deshacer / rehacer ------------------------------------------------------------
+void ChordAdictoProcessor::arpHistoryPoll (bool mouseDown)
+{
+    const auto now = arpSnapshot();
+    if (! arpHasStable) { arpStable = now; arpHasStable = true; return; }
+    if (now == arpStable) { arpPendingSince = 0; return; }
+    if (mouseDown) { arpPendingSince = 0; return; }   // arrastrando: todo el gesto es un solo paso
+    const auto ms = juce::Time::getMillisecondCounter();
+    if (arpPendingSince == 0) { arpPendingSince = ms; return; }
+    if (ms - arpPendingSince >= 300) arpHistoryCommit();   // la rueda: varios giros seguidos son un solo paso
+}
+
+void ChordAdictoProcessor::arpHistoryCommit()
+{
+    const auto now = arpSnapshot();
+    arpPendingSince = 0;
+    if (! arpHasStable) { arpStable = now; arpHasStable = true; return; }
+    if (now == arpStable) return;
+    arpUndoStack.push_back (arpStable);
+    if (arpUndoStack.size() > 200) arpUndoStack.erase (arpUndoStack.begin());
+    arpRedoStack.clear();
+    arpStable = now;
+}
+
+bool ChordAdictoProcessor::arpCanUndo() const
+{
+    return ! arpUndoStack.empty() || (arpHasStable && arpSnapshot() != arpStable);
+}
+
+bool ChordAdictoProcessor::arpUndo()
+{
+    arpHistoryCommit();
+    if (arpUndoStack.empty()) return false;
+    arpRedoStack.push_back (arpSnapshot());
+    const auto prev = arpUndoStack.back();
+    arpUndoStack.pop_back();
+    arpRestore (prev);
+    return true;
+}
+
+bool ChordAdictoProcessor::arpRedo()
+{
+    arpHistoryCommit();
+    if (arpRedoStack.empty()) return false;
+    arpUndoStack.push_back (arpSnapshot());
+    const auto next = arpRedoStack.back();
+    arpRedoStack.pop_back();
+    arpRestore (next);
+    return true;
+}
+
+// ---- Copiar / pegar el patron (como texto, sirve entre instancias del plugin) ------------
+juce::String ChordAdictoProcessor::arpPatternToText() const
+{
+    return "ChordAdictoArp:" + juce::String (arpLength()) + ":" + juce::String (chord::arp::lanesToString (getArpLanes()));
+}
+
+bool ChordAdictoProcessor::arpPatternFromText (const juce::String& text)
+{
+    const auto t = text.trim();
+    if (! t.startsWith ("ChordAdictoArp:")) return false;
+    const auto rest = t.fromFirstOccurrenceOf ("ChordAdictoArp:", false, false);
+    const int len = rest.upToFirstOccurrenceOf (":", false, false).getIntValue();
+    const auto lanes = rest.fromFirstOccurrenceOf (":", false, false);
+    if (len < 1 || lanes.isEmpty()) return false;
+    arpHistoryCommit();
+    setArpLanes (chord::arp::lanesFromString (lanes.toStdString()), len);
+    arpHistoryCommit();
+    return true;
 }
 
 // ---- Presets del arp ------------------------------------------------------------
@@ -1177,6 +1251,7 @@ bool ChordAdictoProcessor::loadArpPreset (const juce::String& name)
 {
     const auto xml = juce::XmlDocument::parse (arpPresetFile (name));
     if (xml == nullptr || ! xml->hasTagName ("ChordAdictoArp")) return false;
+    arpHistoryCommit();   // cargar un preset se puede deshacer (la grilla)
 
     chord::arp::Lanes lanes {};
     chord::arp::Roll roll {};
@@ -1224,6 +1299,7 @@ bool ChordAdictoProcessor::loadArpPreset (const juce::String& name)
             setPlain (degreeId ("chordCol", d).toRawUTF8(), (float) colour);
     }
     arpPresetName = name.trim();
+    arpHistoryCommit();
     return true;
 }
 
