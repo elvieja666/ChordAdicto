@@ -510,20 +510,27 @@ void VoicingEditor::paint (juce::Graphics& g)
         }
     }
 
-    // teclado: lo que suena (el bajo mas oscuro)
+    // teclado: el voicing del pad (suave) y todo lo que esta sonando ahora (fuerte: acordes, arp,
+    // pentatonica, bajo de las negras, prestados y notas que pasan)
     auto keys = keysArea();
-    if (notes.empty() || keys.getWidth() < 40.0f) return;
-    // tantas octavas como entren (teclas blancas de ~14 px), con el acorde centrado
+    if (keys.getWidth() < 40.0f) return;
+    std::vector<int> sounding;
+    for (int n = 0; n < 128; ++n) if (proc.isSounding (n)) sounding.push_back (n);
+    int lowNote = notes.empty() ? 48 : notes.front().note, highNote = notes.empty() ? 72 : notes.back().note;
+    if (! sounding.empty()) { lowNote = juce::jmin (lowNote, sounding.front()); highNote = juce::jmax (highNote, sounding.back()); }
+
+    // tantas octavas como entren (teclas blancas de ~14 px), con lo que suena centrado
     const int octaves = juce::jlimit (3, 7, (int) (keys.getWidth() / (7.0f * 14.0f)));
-    const int loOct = notes.front().note / 12, hiOct = notes.back().note / 12;
+    const int loOct = lowNote / 12, hiOct = highNote / 12;
     const int startOct = juce::jlimit (0, 10 - octaves, loOct - juce::jmax (0, octaves - (hiOct - loOct + 1)) / 2);
-    int lo = startOct * 12, hi = lo + octaves * 12 - 1;
+    const int lo = startOct * 12, hi = lo + octaves * 12 - 1;
     auto isBlack = [] (int n) { const int pc = n % 12; return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; };
     int whites = 0;
     for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
     const float ww = keys.getWidth() / (float) whites;
     auto colourFor = [&] (int n) -> juce::Colour
     {
+        if (proc.isSounding (n)) return pink;
         for (auto& v : notes) if (v.note == n) return v.role < 0 ? accent.darker (0.6f) : accent;
         return {};
     };

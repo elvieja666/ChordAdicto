@@ -70,6 +70,12 @@ public:
     void syncOpen();
     bool usesFlats() const;   // la tonalidad se escribe con bemoles
     std::atomic<int> voicingVersion { 0 };
+    // Lo que esta sonando ahora (todas las notas que salen del plugin), para el tecladito de la interfaz
+    std::array<std::atomic<uint64_t>, 2> soundingNotes {};
+    bool isSounding (int note) const
+    {
+        return note >= 0 && note < 128 && ((soundingNotes[(size_t) (note / 64)].load() >> (note % 64)) & 1u) != 0;
+    }
 private:
     std::array<std::atomic<int>, 7> openRole;   // que nota bajo "Abierto" en cada pad (-1 ninguna)
     std::atomic<bool> openApplied { false };

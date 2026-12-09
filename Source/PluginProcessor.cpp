@@ -285,6 +285,8 @@ void ChordAdictoProcessor::reset()
 {
     for (auto& c : chords) c.used = false;
     for (auto& ch : noteCount) ch.fill (0);
+    soundingNotes[0] = 0;
+    soundingNotes[1] = 0;
     previousVoicing.clear();
     activeDegreeMask = 0;
     uiFifo.reset();
@@ -322,6 +324,7 @@ void ChordAdictoProcessor::updateDegreeMask()
 void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velocity, int pos,
                                        const Settings& s, BlockTiming& t, bool fromUser, int transpose)
 {
+    juce::ignoreUnused (fromUser);
     releaseChord (id, pos, true);
 
     // Latch: el arp anterior que quedo sonando se suelta cuando tocas otro acorde
@@ -835,6 +838,16 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     sampleCounter += t.numSamples;
     freePpq = t.playing ? t.ppqEnd() : t.ppqStart + t.numSamples / t.samplesPerBeat;
+
+    // Notas que quedaron sonando al final del bloque (para el tecladito)
+    {
+        uint64_t m[2] = { 0, 0 };
+        for (auto& ch : noteCount)
+            for (int n = 0; n < 128; ++n)
+                if (ch[(size_t) n] > 0) m[n / 64] |= (uint64_t) 1 << (n % 64);
+        soundingNotes[0] = m[0];
+        soundingNotes[1] = m[1];
+    }
 }
 
 // ============================================================================

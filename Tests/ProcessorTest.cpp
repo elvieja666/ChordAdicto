@@ -285,6 +285,21 @@ int main()
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
     }
 
+    // 2d) El tecladito ve todo lo que suena: acordes y teclas negras (pentatonica)
+    {
+        setParam (p, "blackKeys", 0);
+        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                       { clock + 20, juce::MidiMessage::noteOn (1, 49, (juce::uint8) 90) } }, 2, clock);
+        const auto v = p.padVoicingNotes (0);
+        bool all = p.isSounding (69);   // C#2 = A3 de la pentatonica
+        for (auto& n : v) all &= p.isSounding (n.note);
+        check (all, "Tecladito: suenan el acorde y la nota de la pentatonica");
+        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 48) }, { clock + 10, juce::MidiMessage::noteOff (1, 49) } }, 2, clock);
+        bool none = true;
+        for (int n = 0; n < 128; ++n) none &= ! p.isSounding (n);
+        check (none, "Tecladito: al soltar no queda nada marcado");
+    }
+
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)
     {
         setParam (p, "rhy1", chord::Strum);
