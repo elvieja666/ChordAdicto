@@ -254,64 +254,77 @@ int main()
         setParam (p, "chordCol1", chord::Triada);
     }
 
-    // 2c) Capas: lo tuyo, Abierto y Voice leading van por separado
+    // 2c) Cada nota es automatica o tuya
     {
         auto voices = [&p] (int d) { std::vector<int> v; for (auto& n : p.padVoicingNotes (d)) if (n.role >= 0) v.push_back (n.note); return v; };
+        auto pitchOf = [&p] (int d, int role) { for (auto& n : p.padVoicingNotes (d)) if (n.role == role) return n.note; return -1; };
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
         std::array<std::vector<int>, 7> before;
         for (int d = 0; d < 7; ++d) before[(size_t) d] = voices (d);
 
         for (int d = 1; d <= 7; ++d) setParam (p, ("open" + juce::String (d)).toRawUTF8(), 1.0f);
-        bool ok = true, layers = true;
+        bool ok = true, autoOnly = true;
         for (int d = 0; d < 7; ++d)
         {
             const auto& b = before[(size_t) d];
             auto expect = b; expect[expect.size() - 2] -= 12; std::sort (expect.begin(), expect.end());
             ok &= voices (d) == expect;
             int opens = 0;
-            for (int role = 0; role < 7; ++role) { opens += p.openOffset (d, role) == -1; layers &= p.padOffset (d, role) == 0; }
-            layers &= opens == 1 && ! p.padVoicingEdited (d);
+            for (int role = 0; role < 7; ++role) { opens += p.autoOffset (d, role) == -1; autoOnly &= ! p.isManual (d, role); }
+            autoOnly &= opens == 1 && ! p.padVoicingEdited (d);
         }
         check (ok, "Abierto: la segunda desde arriba baja una octava en los 7 pads");
-        check (layers, "Abierto: va en su propia capa (tu capa queda en 0)");
+        check (autoOnly, "Abierto: las notas siguen automaticas (se ve en la grilla en -1)");
 
-        // con Abierto prendido muevo una nota yo: al apagar Abierto, lo mio queda y lo de Abierto se va
+        // la nota que baja Abierto, si la fijo yo, queda donde la puse y Abierto ya no la mueve
         int openRole = -1;
-        for (int role = 0; role < 7; ++role) if (p.openOffset (4, role) == -1) openRole = role;
-        p.setPadOffset (4, 0, 1);
-        const auto withBoth = voices (4);
+        for (int role = 0; role < 7; ++role) if (p.autoOffset (4, role) == -1) openRole = role;
+        const int normalPitch = [&] { setParam (p, "open5", 0.0f); const int n = pitchOf (4, openRole); setParam (p, "open5", 1.0f); return n; }();
+        p.setPadOffset (4, openRole, 1);
+        check (p.isManual (4, openRole) && pitchOf (4, openRole) == normalPitch + 12, "Tuya: queda en la octava que elegiste aunque Abierto este prendido");
+        const auto mine = voices (4);
         setParam (p, "open5", 0.0f);
-        check (p.padOffset (4, 0) == 1 && p.openOffset (4, openRole) == 0 && voices (4) != withBoth,
-               "Abierto apagado: se va solo lo de Abierto, lo tuyo queda");
+        check (pitchOf (4, openRole) == normalPitch + 12, "Tuya: prender o apagar Abierto no la mueve");
         setParam (p, "open5", 1.0f);
-        check (voices (4) == withBoth, "Abierto prendido de nuevo: vuelve igual (no se aplica dos veces)");
+        check (voices (4) == mine, "Abierto prendido de nuevo: queda igual");
 
-        // sesion con Abierto prendido: al abrirla queda igual
+        // con Voice leading: una nota tuya queda donde la pusiste (respecto de la posicion fundamental)
+        setParam (p, "open5", 0.0f);
+        p.resetPadVoicing (4);
+        bool fixed = true, autoFollows = true;
+        for (int role : chord::chordRoles (p.colourOf (4)))
+        {
+            setParam (p, "place5", 0.0f);
+            const int normal = pitchOf (4, role);
+            p.setPadOffset (4, role, 1);
+            setParam (p, "place5", 1.0f);
+            fixed &= pitchOf (4, role) == normal + 12 && p.padOffset (4, role) == 1;
+            p.setAuto (4, role);
+            autoFollows &= pitchOf (4, role) == normal + 12 * p.autoOffset (4, role) && ! p.isManual (4, role);
+        }
+        check (fixed, "Tuya con Voice leading: suena donde la pusiste");
+        check (autoFollows, "Click derecho: vuelve a automatica (la acomoda el Voice leading)");
+        setParam (p, "place5", 0.0f);
+
+        // sesion: las notas tuyas se guardan
+        p.setPadOffset (2, 0, -1);
         {
             juce::MemoryBlock mb; p.getStateInformation (mb);
             ChordAdictoProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
-            bool same = true;
-            for (int d = 0; d < 7; ++d) same &= q.padVoicingNotes (d).size() == p.padVoicingNotes (d).size() && voices (d) == [&] { std::vector<int> v; for (auto& n : q.padVoicingNotes (d)) if (n.role >= 0) v.push_back (n.note); return v; }();
-            check (same, "Abierto: al reabrir la sesion queda igual");
+            bool same = q.isManual (2, 0) && q.padOffset (2, 0) == -1 && ! q.isManual (2, 2);
+            for (int d = 0; d < 7; ++d)
+            {
+                std::vector<int> v; for (auto& n : q.padVoicingNotes (d)) if (n.role >= 0) v.push_back (n.note);
+                same &= v == voices (d);
+            }
+            check (same, "Sesion: al reabrirla quedan las notas tuyas y las automaticas");
         }
 
-        // Voice leading + Abierto + lo tuyo: suena la suma, y "volver a automatico" borra solo lo tuyo
-        setParam (p, "place5", 1.0f);
-        const auto autoV = [&] { p.setPadOffset (4, 0, 0); return voices (4); }();
-        bool sum = true;
-        for (int role : chord::chordRoles (p.colourOf (4)))
-            sum &= p.placementOffset (4, role) + p.openOffset (4, role) + p.padOffset (4, role) >= -2;
-        p.setPadOffset (4, 2, 1);
-        check (sum && voices (4) != autoV, "Capas: lo tuyo se suma a Voice leading y Abierto");
-        p.setPadOffset (4, 2, 0);
-        check (voices (4) == autoV, "Volver a automatico: queda lo de Voice leading y Abierto");
-        setParam (p, "place5", 0.0f);
-
         for (int d = 1; d <= 7; ++d) setParam (p, ("open" + juce::String (d)).toRawUTF8(), 0.0f);
+        for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
         ok = true;
         for (int d = 0; d < 7; ++d) ok &= voices (d) == before[(size_t) d];
-        check (ok, "Abierto apagado: todo vuelve como estaba");
-        for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
+        check (ok, "Reset: todo vuelve a automatico");
     }
 
     // 2c2) Abierto y Bajo por pad: solo cambian ese acorde
@@ -414,14 +427,14 @@ int main()
             const auto vl = pitches (d);
             for (auto& [role, note] : vl)
             {
-                const int off = p.placementOffset (d, role);
+                const int off = p.autoOffset (d, role);
                 consistent &= normal.count (role) && note == normal.at (role) + 12 * off;
                 moved += off != 0;
             }
             setParam (p, ("place" + juce::String (d + 1)).toRawUTF8(), 0);
         }
         check (consistent && moved > 0, "Voicing: la grilla muestra cuanto movio el voice leading cada nota");
-        check (p.placementOffset (3, 0) == 0 && p.placementOffset (3, 4) == 0, "Voicing: en Normal no hay corrimiento");
+        check (p.autoOffset (3, 0) == 0 && p.autoOffset (3, 4) == 0, "Voicing: en Normal no hay corrimiento");
     }
 
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)

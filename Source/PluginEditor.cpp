@@ -449,8 +449,8 @@ namespace
 
 VoicingEditor::VoicingEditor (ChordAdictoProcessor& p) : proc (p)
 {
-    setTooltip (juce::String::fromUTF8 ("Voicing del \xc3\xbaltimo pad que tocaste. Click en una celda: esa nota va a esa octava. "
-                                        "Click derecho en una columna: vuelve a autom\xc3\xa1tico (borra solo lo tuyo)."));
+    setTooltip (juce::String::fromUTF8 ("Voicing del \xc3\xbaltimo pad que tocaste. Click en una celda: esa nota va a esa octava y pasa a ser tuya. "
+                                        "Click derecho en una columna: vuelve a autom\xc3\xa1tica."));
 }
 
 int VoicingEditor::degree() const
@@ -491,23 +491,16 @@ void VoicingEditor::paint (juce::Graphics& g)
     const auto area = gridArea();
     const float colW = area.getWidth() / (float) juce::jmax (1, (int) rs.size());
 
-    // columnas: una por nota del acorde; filas +2 .. -2. Cada nota tiene tres capas: lo que movio el
-    // Voice leading (violeta), lo que movio Abierto (naranja) y lo que moviste vos (celeste).
-    // La celda llena es donde suena; el recuadro gris, donde estaria sin nada; el recuadro de color,
-    // donde la dejaria lo automatico si vos la moviste.
+    // columnas: una por nota del acorde; filas +2 .. -2 (octavas respecto de la posicion fundamental).
+    // Gris: la nota es automatica (la acomodan Voice leading y Abierto). Celeste: la pusiste vos.
     for (size_t c = 0; c < rs.size(); ++c)
     {
         const int role = rs[c];
         const float x = area.getX() + (float) c * colW;
-        const int u = proc.padOffset (d, role), v = proc.placementOffset (d, role), a = proc.openOffset (d, role);
-        const int autoPos = juce::jlimit (-2, 2, v + a);
-        const int off = juce::jlimit (-2, 2, v + a + u);
-        std::vector<juce::Colour> sources;
-        if (v != 0) sources.push_back (violet);
-        if (a != 0) sources.push_back (warm);
-        if (u != 0) sources.push_back (accent);
-        g.setColour (dim);
-        g.setFont (juce::FontOptions (11.0f));
+        const bool mine = proc.isManual (d, role);
+        const int off = juce::jlimit (-2, 2, proc.padOffset (d, role));
+        g.setColour (mine ? accent : dim);
+        g.setFont (juce::FontOptions (11.0f, mine ? juce::Font::bold : juce::Font::plain));
         g.drawText (roleShort (role, colour), juce::Rectangle<float> (x, area.getY(), colW, vLabelH), juce::Justification::centred);
 
         juce::String noteName;
@@ -518,59 +511,33 @@ void VoicingEditor::paint (juce::Graphics& g)
             const int value = 2 - row;
             auto cell = juce::Rectangle<float> (x, area.getY() + vLabelH + 2.0f + (float) row * vCellH, colW, vCellH).reduced (2.0f, 1.0f);
             const bool on = value == off;
-            if (on && ! sources.empty())
-            {
-                // una franja por cada capa que la movio
-                juce::Graphics::ScopedSaveState ss (g);
-                juce::Path clip; clip.addRoundedRectangle (cell, 3.0f);
-                g.reduceClipRegion (clip);
-                const float w = cell.getWidth() / (float) sources.size();
-                for (size_t k = 0; k < sources.size(); ++k)
-                {
-                    g.setColour (sources[k]);
-                    g.fillRect (cell.withX (cell.getX() + (float) k * w).withWidth (w + 0.5f));
-                }
-            }
-            else
-            {
-                g.setColour (on ? text.withAlpha (0.85f) : (value == 0 ? panel2.brighter (0.08f) : panel2));
-                g.fillRoundedRectangle (cell, 3.0f);
-            }
-            if (! on && value == 0)   // donde estaria la nota sin nada
-            {
-                g.setColour (dim.withAlpha (0.9f));
-                g.drawRoundedRectangle (cell.reduced (0.5f), 3.0f, 1.0f);
-            }
-            if (! on && value == autoPos && autoPos != 0)   // donde la dejaria lo automatico (vos la moviste)
-            {
-                g.setColour (a != 0 ? warm : violet);
-                g.drawRoundedRectangle (cell.reduced (0.5f), 3.0f, 1.2f);
-            }
+            g.setColour (on ? (mine ? accent : text.withAlpha (0.55f)) : (value == 0 ? panel2.brighter (0.08f) : panel2));
+            g.fillRoundedRectangle (cell, 3.0f);
             g.setColour (on ? bg : dim.withAlpha (0.6f));
             g.setFont (juce::FontOptions (10.0f, on ? juce::Font::bold : juce::Font::plain));
             g.drawText (on ? noteName : (value > 0 ? "+" + juce::String (value) : juce::String (value)), cell, juce::Justification::centred);
         }
     }
 
-    // referencias de colores
+    // referencias
     {
         auto lg = juce::Rectangle<float> (area.getX() + 2.0f, area.getBottom() + 3.0f, area.getWidth(), 11.0f);
         g.setFont (juce::FontOptions (9.5f));
-        auto item = [&] (juce::Colour c, const juce::String& t, bool outline)
+        auto item = [&] (juce::Colour c, const juce::String& t)
         {
             auto sw = lg.removeFromLeft (9.0f).withSizeKeepingCentre (9.0f, 9.0f);
             g.setColour (c);
-            if (outline) g.drawRoundedRectangle (sw.reduced (0.5f), 2.0f, 1.0f); else g.fillRoundedRectangle (sw, 2.0f);
+            g.fillRoundedRectangle (sw, 2.0f);
             lg.removeFromLeft (3.0f);
             const float tw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), t) + 1.0f;
             g.setColour (dim);
             g.drawText (t, lg.removeFromLeft (tw), juce::Justification::centredLeft);
             lg.removeFromLeft (8.0f);
         };
-        item (dim, "Original", true);
-        item (accent, "Vos", false);
-        item (violet, "Voice leading", false);
-        item (warm, "Abierto", false);
+        item (text.withAlpha (0.55f), juce::String::fromUTF8 ("Autom\xc3\xa1tica"));
+        item (accent, "Tuya");
+        g.setColour (dim.withAlpha (0.8f));
+        g.drawText ("Click derecho: vuelve a auto", lg, juce::Justification::centredLeft);
     }
 
     // teclado: el voicing del pad (suave) y todo lo que esta sonando ahora (fuerte: acordes, arp,
@@ -650,27 +617,26 @@ int VoicingEditor::roleAt (juce::Point<float> p, bool needRow, int* row) const
     return rs[(size_t) c];
 }
 
-// Click: la nota va a esa octava. Solo cambia tu capa; lo de Voice leading y Abierto queda por debajo.
+// Click: la nota va a esa octava y pasa a ser tuya (lo automatico ya no la mueve).
 void VoicingEditor::setAt (juce::Point<float> p)
 {
     int row = 0;
     const int role = roleAt (p, true, &row);
     if (role < 0) return;
-    const int base = proc.placementOffset (degree(), role) + proc.openOffset (degree(), role);
-    if (proc.padOffset (degree(), role) + base != 2 - row)
+    if (! proc.isManual (degree(), role) || proc.padOffset (degree(), role) != 2 - row)
     {
-        proc.setPadOffset (degree(), role, 2 - row - base);
+        proc.setPadOffset (degree(), role, 2 - row);
         repaint();
     }
 }
 
 void VoicingEditor::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu())   // click derecho: volver a automatico (borra solo lo tuyo en esa nota)
+    if (e.mods.isPopupMenu())   // click derecho: la nota vuelve a ser automatica
     {
         if (const int role = roleAt (e.position, false, nullptr); role >= 0)
         {
-            proc.setPadOffset (degree(), role, 0);
+            proc.setAuto (degree(), role);
             repaint();
         }
         return;
@@ -683,20 +649,12 @@ void VoicingEditor::mouseDrag (const juce::MouseEvent& e) { if (! e.mods.isPopup
 void VoicingEditor::mouseMove (const juce::MouseEvent& e)
 {
     const int role = roleAt (e.position, false, nullptr);
-    juce::String tip = juce::String::fromUTF8 ("Click en una celda: esa nota va a esa octava. Click derecho en una columna: vuelve a autom\xc3\xa1tico (borra solo lo tuyo). "
-                                               "Colores: celeste lo moviste vos, violeta el Voice leading, naranja Abierto; el recuadro gris es la posici\xc3\xb3n original.");
+    juce::String tip = juce::String::fromUTF8 ("Click en una celda: esa nota va a esa octava y pasa a ser tuya. Click derecho en una columna: vuelve a autom\xc3\xa1tica.");
     if (role >= 0)
-    {
-        const int d = degree();
-        auto part = [] (const char* name, int o) { return juce::String (name) + (o > 0 ? " +" : " ") + juce::String (o); };
-        juce::StringArray parts;
-        if (const int v = proc.placementOffset (d, role); v != 0) parts.add (part ("Voice leading", v));
-        if (const int a = proc.openOffset (d, role); a != 0) parts.add (part ("Abierto", a));
-        if (const int u = proc.padOffset (d, role); u != 0) parts.add (part ("Vos", u));
-        tip = juce::String (roleShort (role, proc.colourOf (d))) + ": "
-            + (parts.isEmpty() ? juce::String::fromUTF8 ("en su posici\xc3\xb3n original") : parts.joinIntoString (", "))
-            + juce::String::fromUTF8 (".  Click derecho: volver a autom\xc3\xa1tico.");
-    }
+        tip = juce::String (roleShort (role, proc.colourOf (degree()))) + ": "
+            + (proc.isManual (degree(), role)
+                   ? juce::String::fromUTF8 ("tuya, queda donde la pusiste. Click derecho: vuelve a autom\xc3\xa1tica.")
+                   : juce::String::fromUTF8 ("autom\xc3\xa1tica (la acomodan Voice leading y Abierto). Click en una celda para fijarla."));
     if (tip != getTooltip()) setTooltip (tip);
 }
 

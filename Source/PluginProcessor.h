@@ -56,10 +56,11 @@ public:
 
     // Voicing por pad: octava (-2..+2) de cada nota del acorde, por funcion (0 Fund, 1 9na, 2 3ra, 3 11na, 4 5ta, 6 7ma)
     int  padOffset (int degree, int role) const;
-    // Tres capas, en octavas respecto de la posicion fundamental: lo tuyo (padOffset), lo que movio
-    // el Voice leading (placementOffset) y lo que movio Abierto (openOffset). Suena la suma.
-    int  placementOffset (int degree, int role) const;
-    int  openOffset (int degree, int role) const;
+    // Cada nota es automatica (Voice leading y Abierto la acomodan) o tuya (setPadOffset la fija y lo
+    // automatico ya no la mueve). padOffset: donde esta, en octavas respecto de la posicion fundamental.
+    bool isManual (int degree, int role) const;
+    int  autoOffset (int degree, int role) const;   // donde la dejaria lo automatico
+    void setAuto (int degree, int role);             // vuelve a automatica
     void setPadOffset (int degree, int role, int octave);
     void resetPadVoicing (int degree);
     bool padVoicingEdited (int degree) const;
@@ -120,6 +121,7 @@ private:
         std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal o Voice leading
         int homeColour = 0;   // color del i (referencia del voice leading)
         std::array<bool, numDegrees> bass {}, open {};   // Bajo y Abierto por acorde
+        std::array<int, numDegrees> manual {};        // que notas son tuyas (bit por funcion)
         std::array<int, numDegrees> noteOctaves {};   // octava de cada nota del acorde por pad (empaquetado)
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
@@ -131,10 +133,11 @@ private:
     };
     Settings readSettings() const;
     void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev, int transpose = 0) const;
-    std::array<std::atomic<int>, numDegrees> padVoicing;
+    std::array<std::atomic<int>, numDegrees> padVoicing, padManual;
     std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;
     int openRoleFor (const Settings&, int degree) const;   // que nota baja Abierto (-1 ninguna)
-    chord::VoiceOffsets totalOffsets (const Settings&, int degree) const;   // lo tuyo + Abierto   // voicing segun el renglon Registro del pad
+    chord::VoiceOffsets totalOffsets (const Settings&, int degree) const;   // Abierto + tus notas
+    chord::VoiceOffsets vlOffsets (const Settings&, int degree) const;      // lo que movio el voice leading   // voicing segun el renglon Registro del pad
 
     // Raw output events: se ordenan y pasan por un contador por nota antes de salir
     struct RawEvent
