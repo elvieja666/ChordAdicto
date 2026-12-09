@@ -48,6 +48,8 @@ Cualquier pad puede ir en **Arpegio**. El arpegiador tiene **hasta 16 pasos** (c
 | **Octava** | De −2 a +2 octavas respecto de la fundamental. | Click a la altura que quieras, o dibujá arrastrando sobre varios pasos. |
 | **Largo** | 25%, 50%, 75%, 100% del paso, o **Ligado** (dura hasta el próximo paso prendido). | Click o dibujá arrastrando; la barra más alta es *Ligado*. |
 
+**El arp sigue el voicing del pad.** Si en el editor de Voicing subiste la 3ra de un acorde una octava, cada paso del arp que toque la 3ra en ese acorde suena una octava arriba (se suma a la Octava del paso). Las notas que no tocaste en el voicing quedan igual.
+
 **Solo suena lo que el acorde tiene.** Si un paso tiene una nota que el color del acorde no tiene (por ejemplo una 7ma con el pad en Tríada), se ve en gris y no suena. A la izquierda dice de qué acorde se muestra el color (el último que tocaste).
 
 El arpegio arranca con 16 pasos en la fundamental (también *Funciones → Reiniciar*). Mientras suena, se marca el paso que está tocando. Sin acentos: todas las notas salen con la velocity con la que tocaste la tecla.

@@ -584,8 +584,12 @@ int ChordAdictoProcessor::arpHits (const Settings& s, int degree, int colour, in
     as.fold = isVoiceLeading (place);          // grave cerca del i
     as.commonTones = isVoiceLeading (place);   // notas de arriba cerca de las del i
 
+    // El arp sigue el editor de voicing del pad: si subiste la 3ra una octava, la 3ra del arp tambien sube
+    const auto voicingOffsets = unpackVoicing (s.noteOctaves[(size_t) juce::jlimit (0, numDegrees - 1, degree)]);
+    const int voicingShift = 12 * voicingOffsets[(size_t) juce::jlimit (0, 6, st.note)];
+
     const int pitch = chord::arp::pitchForTone (s.key, s.scale, degree, as, st.note)
-                    + 12 * st.octave + octaveShift + s.soundShift;
+                    + 12 * st.octave + octaveShift + s.soundShift + voicingShift;
     if (pitch < 0 || pitch > 127) return 0;
 
     double dur = s.arpStepBeats * st.len / 4.0;

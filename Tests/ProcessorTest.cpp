@@ -327,6 +327,30 @@ int main()
         setParam (p, "rhy1", chord::Sostenido);
     }
 
+    // 2f) El arp sigue el voicing del pad: la 3ra +1 sube la 3ra del arp; el resto igual
+    {
+        setParam (p, "rhy1", chord::Arpegio); setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 2, 4 } } });
+        auto play = [&]
+        {
+            ph.playing = true; ph.ppq = 0.0;
+            auto out = run (p, &ph, { { clock + 3, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 80) } }, 47, clock);
+            auto o2 = run (p, &ph, { { clock + 3, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);
+            ph.ppq = 0.0; run (p, &ph, {}, 2, clock); ph.playing = false;
+            std::vector<int> v; for (auto& e : out) if (e.m.isNoteOn()) v.push_back (e.m.getNoteNumber());
+            return v;
+        };
+        const auto before = play();
+        p.setPadOffset (0, 2, 1);   // la 3ra una octava arriba
+        const auto after = play();
+        bool ok = before.size() == after.size() && before.size() >= 4;
+        for (size_t i = 0; ok && i < before.size(); ++i)
+            ok &= after[i] == before[i] + ((i % 4 == 1 || i % 4 == 3) ? 12 : 0);
+        check (ok, "Arp: sigue el voicing del pad (solo la 3ra sube)");
+        p.resetPadVoicing (0);
+        setParam (p, "rhy1", chord::Sostenido);
+    }
+
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)
     {
         setParam (p, "rhy1", chord::Strum);
