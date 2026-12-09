@@ -64,7 +64,7 @@ El arpegio arranca con 16 pasos en la fundamental (también *Funciones → Reini
 | **Presets** | *Guardar como…* guarda el patrón (los cuatro renglones, cantidad de pasos, velocidad, octavas y **el color del acorde** que muestra el piano roll) con un nombre; en la lista aparece con su color, por ejemplo *Trance 1 (7ma)*. **Al cargarlo, los 7 pads pasan a ese color**, para que suene tal cual lo armaste. *Guardar* pisa el preset actual, *Borrar* lo manda a la papelera. Se guardan en `~/Library/Application Support/ChordAdicto/Presets Arp` (*Abrir la carpeta de presets*), así que sirven en cualquier proyecto. Los presets y proyectos hechos con el piano roll o con la grilla original se convierten solos (si un paso del piano roll tenía varias notas, queda la más aguda). |
 
 
-El arpegio sigue el tempo del proyecto. Con el transporte parado, arranca cuando tocás.
+El arpegio sigue el tempo del proyecto, en la grilla de la velocidad elegida. **Cada vez que tocás un acorde, el patrón arranca desde el paso 1** (en el próximo paso de la grilla, o en el que acaba de pasar si tocaste apenas tarde), con el transporte andando o parado.
 
 Suena **un solo arpegio a la vez**: si apretás otro acorde mientras uno sigue sonando, el nuevo lo reemplaza y el ritmo sigue sin cortarse. Al soltar la tecla **con el transporte andando** (por ejemplo, reproduciendo MIDI grabado), el arp sigue **media negra más**: si en ese rato entra otro acorde, empalma sin hueco; si no, se apaga solo. **Con el transporte parado** se corta en el momento en que soltás.
 

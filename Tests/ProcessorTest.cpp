@@ -835,6 +835,34 @@ int main()
         }
     }
 
+    // 11g) Con el transporte andando, tocar a mitad de compas arranca del paso 1 (en la grilla)
+    {
+        flush (p, ph, clock);
+        setParam (p, "rhy1", chord::Arpegio); setParam (p, "arpLatch", 0.0f); setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } }, { { 4, 4 } }, { { 2, 4 } } });   // 6 pasos
+        auto firstNotes = [&] (double atBeats, juce::int64 lateSamples)
+        {
+            ph.playing = true; ph.ppq = atBeats;
+            const auto base = clock;
+            auto out = run (p, &ph, { { clock + lateSamples, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 60, clock);
+            auto o2 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);
+            ph.ppq = 0.0; run (p, &ph, {}, 2, clock); ph.playing = false;
+            std::vector<std::pair<double, int>> v;
+            for (auto& e : out) if (e.m.isNoteOn()) v.push_back ({ (double) (e.t - base) / 6000.0, e.m.getNoteNumber() });
+            return v;
+        };
+        const auto fromZero = firstNotes (0.0, 0);
+        const auto midBar   = firstNotes (2.0 + 0.25 * 3, 0);      // en el paso 11 de la cancion
+        const auto between  = firstNotes (2.0, 4000);              // pasados 2/3 de un paso: arranca en el siguiente
+        bool same = fromZero.size() >= 4 && midBar.size() >= 4 && between.size() >= 4;
+        for (int i = 0; same && i < 4; ++i) same &= midBar[(size_t) i].second == fromZero[(size_t) i].second
+                                                  && between[(size_t) i].second == fromZero[(size_t) i].second;
+        check (same, "Transporte andando: tocar a mitad de compas arranca del paso 1");
+        check (std::abs (between[0].first - 1.0) < 0.01, "Transporte andando: el primer paso cae en la grilla");
+        flush (p, ph, clock);
+        setParam (p, "rhy1", chord::Sostenido);
+    }
+
     // 12) Arrastrar un pad: un compas de ese acorde
     {
         auto countIn = [] (const juce::File& f, double& lastBeat)

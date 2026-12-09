@@ -166,6 +166,7 @@ private:
         int numArpNotes = 0;
         bool latched = false;
         bool releasing = false;          // arp soltado: sigue un ratito por si entra otro acorde
+        long long patternOrigin = 0;     // paso (de la grilla) donde arranca el patron: tocar = empezar del paso 1
         double releasePpq = 0.0;         // hasta aca sigue sonando
     };
 

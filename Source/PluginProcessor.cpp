@@ -424,7 +424,10 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
             const double len = s.arpStepBeats;
             const double k = std::floor (c->pressPpq / len + 1e-9);
             const double start = k * len;
-            if (c->pressPpq - start < juce::jmin (0.125, len * 0.5))
+            const bool fireNow = c->pressPpq - start < juce::jmin (0.125, len * 0.5);
+            // El patron arranca del paso 1 en el paso de la grilla donde tocaste (o el siguiente)
+            c->patternOrigin = (long long) k + (fireNow ? 0 : 1);
+            if (fireNow)
             {
                 queueArpStep (*c, s, (long long) k, c->pressPpq);
                 c->lastFiredPpq = start;
@@ -640,9 +643,10 @@ void ChordAdictoProcessor::queueArpStep (ActiveChord& c, const Settings& s, long
 {
     std::vector<int> chordNotes (c.notes.begin(), c.notes.begin() + c.numNotes);
     chord::arp::Hit hits[2];
-    const int n = arpHits (s, c.degree, c.colour, c.placement, chordNotes, k, hits, 2);
+    const long long rel = juce::jmax (0LL, k - c.patternOrigin);   // paso del patron, contado desde que tocaste
+    const int n = arpHits (s, c.degree, c.colour, c.placement, chordNotes, rel, hits, 2);
     const double stepStart = (double) k * s.arpStepBeats;
-    arpStepNow = k;
+    arpStepNow = rel;
     arpDegree = c.degree;
 
     for (int i = 0; i < n && c.numArpNotes < (int) c.arpNotes.size(); ++i)
@@ -682,6 +686,8 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
                 continue;
             }
             const double delta = ppqStart - c.prevPpqEnd;
+            const double stepLen = s.arpStepBeats;
+            const long long lastIdxOld = (long long) std::floor (c.lastFiredPpq / stepLen + 1e-6);
             for (int i = 0; i < c.numArpNotes; ++i)
             {
                 c.arpNotes[(size_t) i].onPpq  += delta;
@@ -689,6 +695,11 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
             }
             c.lastFiredPpq += delta;
             c.pressPpq += delta;
+            // el patron sigue donde iba (el paso siguiente al ultimo que sono)
+            if (c.lastFiredPpq > -1.0e8)
+                c.patternOrigin += (long long) std::floor (c.lastFiredPpq / stepLen + 1e-6) - lastIdxOld;
+            else
+                c.patternOrigin = (long long) std::ceil (ppqStart / stepLen - 1e-9);
         }
 
         // Pasos que empiezan en este bloque
