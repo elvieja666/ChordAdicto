@@ -71,6 +71,13 @@ static void setPattern (ChordAdictoProcessor& p, const std::vector<Col>& cols)
     p.setArpLanes (chord::arp::lanesFromRoll (r), (int) cols.size());
 }
 
+// Deja terminar lo que quedo sonando (arps soltados, con su media negra) antes de la prueba siguiente
+static void flush (ChordAdictoProcessor& p, FakePlayHead& ph, juce::int64& clock)
+{
+    ph.playing = false;
+    run (p, &ph, {}, 60, clock);
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -351,6 +358,7 @@ int main()
         setParam (p, "rhy1", chord::Sostenido);
     }
 
+    flush (p, ph, clock);
     // 3) Strum en el grado I: notas escalonadas 30 ms (1440 muestras)
     {
         setParam (p, "rhy1", chord::Strum);
@@ -442,6 +450,7 @@ int main()
         }
         check (p.arpLength() == 8, "Patron a mano: 8 pasos");
         {
+            flush (p, ph, clock);
             const auto base = clock;
             auto out = holdBars (2.0);
             auto ons = notesOn (out);
@@ -730,6 +739,54 @@ int main()
                 check (lastOn > relT && lastOn - relT < 12000 && countOns (out) == countOffs (out),
                        "Soltar con el transporte andando: sigue media negra y se apaga solo");
             ph.playing = false; run (p, &ph, {}, 5, clock);
+        }
+    }
+
+    // 11f) Loop de Logic a mitad de bloque: la primera nota de cada vuelta no se corta
+    {
+        setParam (p, "rhy1", chord::Arpegio); setParam (p, "arpLatch", 0.0f); setParam (p, "arpRate", 2);
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } });
+        const juce::int64 L = 192000;   // ciclo de 2 compases
+        for (juce::int64 phase : { (juce::int64) 0, (juce::int64) 300, (juce::int64) 100 })
+        {
+            ph.playing = true;
+            std::vector<Ev> all;
+            const auto base = clock;
+            juce::int64 T = phase;   // posicion en la cancion al principio del bloque (en muestras)
+            for (int b = 0; b < 800; ++b)
+            {
+                std::vector<Ev> evs;
+                if (b == 0) evs.push_back ({ clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
+                const auto toEnd = L - T;   // muestras hasta el final del ciclo
+                if (toEnd > 0 && toEnd <= 512 && b > 0)
+                {
+                    evs.push_back ({ clock + toEnd - 1, juce::MidiMessage::noteOff (1, 48) });
+                    if (toEnd < 512) evs.push_back ({ clock + toEnd, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
+                }
+                if (toEnd == 512 && b > 0) {}
+                ph.ppq = (double) T / 24000.0;
+                auto out = run (p, &ph, evs, 1, clock);
+                for (auto& e : out) all.push_back (e);
+                T += 512;
+                if (T >= L) { T -= L; if (T == 0 && b > 0) {} }
+                if (T == 0) { /* alineado: el note on llega al principio del bloque */ }
+            }
+            ph.playing = false; run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 40, clock);
+            std::map<int, juce::int64> onAt;
+            int shorts = 0, n = 0;
+            for (auto& e : all)
+            {
+                const auto t = e.t - base;
+                if (e.m.isNoteOn()) onAt[e.m.getNoteNumber()] = t;
+                else if (e.m.isNoteOff() && onAt.count (e.m.getNoteNumber()))
+                {
+                    const auto st = onAt[e.m.getNoteNumber()];
+                    ++n; if (t - st < 5000) ++shorts;
+                    onAt.erase (e.m.getNoteNumber());
+                }
+            }
+            check (shorts == 0 && n >= 32, phase == 0 ? "Loop alineado: ninguna nota cortada"
+                                                    : "Loop a mitad de bloque: la primera nota de cada vuelta no se corta");
         }
     }
 

@@ -638,10 +638,25 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
         // posicion con pequenas diferencias entre bloques; tomarlas como salto cortaba todas las notas.
         if (ppqStart < c.prevPpqEnd - jumpTolerance)
         {
-            arpNotesOff (c, 0);
-            c.lastFiredPpq = -1.0e9;
-            c.pressPpq = -1.0e9;
-            if (c.releasing) { c.used = false; updateDegreeMask(); continue; }   // ya estaba soltado: termina aca
+            // Se corren todos los tiempos del arp junto con el salto: lo que esta sonando sigue y termina
+            // cuando le toca, y el paso que ya sono no se repite. (Logic puede hacer el salto del loop a
+            // mitad de un bloque: la nota del principio del loop llega "despues" del final; cortar ahi
+            // dejaba la primera nota del loop cortada o muda.)
+            if (c.releasing)   // ya estaba soltado: la cola termina en el salto
+            {
+                arpNotesOff (c, 0);
+                c.used = false;
+                updateDegreeMask();
+                continue;
+            }
+            const double delta = ppqStart - c.prevPpqEnd;
+            for (int i = 0; i < c.numArpNotes; ++i)
+            {
+                c.arpNotes[(size_t) i].onPpq  += delta;
+                c.arpNotes[(size_t) i].offPpq += delta;
+            }
+            c.lastFiredPpq += delta;
+            c.pressPpq += delta;
         }
 
         // Pasos que empiezan en este bloque
