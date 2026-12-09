@@ -1136,6 +1136,44 @@ int main()
         }
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         check (ed != nullptr && ed->getWidth() > 0, "Editor");
+
+        // Option + click vuelve cada control a su valor por defecto
+        {
+            auto altClick = [] (juce::Component& c)
+            {
+                auto src = juce::Desktop::getInstance().getMainMouseSource();
+                const auto pos = c.getLocalBounds().getCentre().toFloat();
+                const auto now = juce::Time::getCurrentTime();
+                const juce::ModifierKeys mods (juce::ModifierKeys::altModifier | juce::ModifierKeys::leftButtonModifier);
+                juce::MouseEvent down (src, pos, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, pos, now, 1, false);
+                c.mouseDown (down);
+                c.mouseUp (down.withNewPosition (pos));
+            };
+            std::function<void (juce::Component&, std::function<void (juce::Component&)>)> walk =
+                [&walk] (juce::Component& c, std::function<void (juce::Component&)> f) { f (c); for (auto* k : c.getChildren()) walk (*k, f); };
+
+            setParam (p, "key", 5);     // F
+            setParam (p, "strum", 80);
+            const float openBefore = p.apvts.getRawParameterValue ("open1")->load();
+            juce::ComboBox* keyBox = nullptr; juce::Slider* strum = nullptr; juce::TextButton* open1 = nullptr;
+            walk (*ed, [&] (juce::Component& c)
+            {
+                if (auto* cb = dynamic_cast<juce::ComboBox*> (&c); cb && cb->getText() == "F" && keyBox == nullptr) keyBox = cb;
+                if (auto* sl = dynamic_cast<juce::Slider*> (&c); sl && std::abs (sl->getValue() - 80.0) < 0.01) strum = sl;
+                if (auto* tb = dynamic_cast<juce::TextButton*> (&c); tb && tb->getButtonText() == "Abierto" && open1 == nullptr && tb->getToggleState()) open1 = tb;
+            });
+            bool ok = keyBox != nullptr && strum != nullptr && open1 != nullptr;
+            if (ok)
+            {
+                altClick (*keyBox); altClick (*strum); altClick (*open1);
+                const auto def = [&p] (const char* id) { auto* q = p.apvts.getParameter (id); return q->convertFrom0to1 (q->getDefaultValue()); };
+                ok = std::abs (p.apvts.getRawParameterValue ("key")->load() - def ("key")) < 0.01f
+                  && std::abs (p.apvts.getRawParameterValue ("strum")->load() - def ("strum")) < 0.01f
+                  && p.apvts.getRawParameterValue ("open1")->load() < 0.5f && openBefore > 0.5f;
+            }
+            check (ok, "Option + click: tonalidad, strum y Abierto vuelven a su valor por defecto");
+            setParam (p, "key", 9);   // A, como estaba
+        }
         auto img = ed->createComponentSnapshot (ed->getLocalBounds());
         juce::PNGImageFormat png;
         juce::FileOutputStream os (juce::File ("/tmp/chordadicto_ui.png"));

@@ -330,6 +330,30 @@ void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
 {
     dragLane = laneAtY (e.position.y);
     dragStep = stepAtX (e.position.x);
+
+    // Option + click: vuelve al valor por defecto (en el nombre del renglon: todos los pasos)
+    if (e.mods.isAltDown() && ! e.mods.isPopupMenu() && dragLane >= 0)
+    {
+        const chord::arp::LaneStep def {};
+        auto reset = [&] (int step)
+        {
+            auto st = proc.getArpStep (step);
+            switch (dragLane)
+            {
+                case LaneStep:   st.on = def.on; break;
+                case LaneNote:   st.note = def.note; break;
+                case LaneOctave: st.octave = def.octave; break;
+                default:         st.len = def.len; break;
+            }
+            proc.setArpStep (step, st);
+        };
+        if (dragStep >= 0) reset (dragStep);
+        else if (e.position.x < laneArea (0).getX())
+            for (int k = 0; k < chord::arp::maxSteps; ++k) reset (k);
+        dragLane = -1;
+        repaint();
+        return;
+    }
     if (dragLane < 0 || dragStep < 0) { dragLane = -1; return; }
 
     if (e.mods.isPopupMenu()) { showNoteMenu (dragStep); dragLane = -1; return; }
@@ -632,7 +656,7 @@ void VoicingEditor::setAt (juce::Point<float> p)
 
 void VoicingEditor::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu())   // click derecho: la nota vuelve a ser automatica
+    if (e.mods.isPopupMenu() || e.mods.isAltDown())   // click derecho u Option + click: la nota vuelve a ser automatica
     {
         if (const int role = roleAt (e.position, false, nullptr); role >= 0)
         {
@@ -644,7 +668,7 @@ void VoicingEditor::mouseDown (const juce::MouseEvent& e)
     setAt (e.position);
 }
 
-void VoicingEditor::mouseDrag (const juce::MouseEvent& e) { if (! e.mods.isPopupMenu()) setAt (e.position); }
+void VoicingEditor::mouseDrag (const juce::MouseEvent& e) { if (! e.mods.isPopupMenu() && ! e.mods.isAltDown()) setAt (e.position); }
 
 void VoicingEditor::mouseMove (const juce::MouseEvent& e)
 {
@@ -745,6 +769,9 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     allVL.setColour (juce::TextButton::textColourOnId, bg);
     allVL.setTooltip ("Prende o apaga Voice leading en los 7 pads.");
     allVL.onClick = [this] { setAll ("place", allOn ("place") ? 0 : 1); };
+    allVL.onAltClick = [this] { resetAll ("place"); };
+    allColours.onAltClick = [this] { resetAll ("chordCol"); };
+    allRhythms.onAltClick = [this] { resetAll ("rhy"); };
     addAndMakeVisible (allVL);
 
     allColoursLabel.setText ("Cambiar todos", juce::dontSendNotification);
@@ -762,6 +789,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     allBass.setTooltip ("Prende o apaga el Bajo en los 7 pads.");
     allOpen.onClick = [this] { setAll ("open", allOn ("open") ? 0 : 1); };
     allBass.onClick = [this] { setAll ("bass", allOn ("bass") ? 0 : 1); };
+    allOpen.onAltClick = [this] { resetAll ("open"); };
+    allBass.onAltClick = [this] { resetAll ("bass"); };
     knob ("strum", "Strum");
     if (auto* sl = dynamic_cast<juce::Slider*> (controls.at ("strum")->control.get()))
     {
@@ -826,6 +855,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     arpGrid.setTooltip (juce::CharPointer_UTF8 ("Paso: click para prender o apagar (arrastr\xc3\xa1 para varios). "
                                                 "Nota: click para elegir entre las notas del acorde (o arrastr\xc3\xa1 arriba/abajo). "
                                                 "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
+                                                "Option + click: vuelve al valor por defecto (en el nombre del rengl\xc3\xb3n, todos los pasos). "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
 
     setSize (W, topH + gap + padH + 4 * padComboH + 16 + gap + sectionH + gap + arpH + margin);
@@ -843,7 +873,8 @@ ChordAdictoEditor::~ChordAdictoEditor()
 ChordAdictoEditor::Labeled& ChordAdictoEditor::combo (const juce::String& id, const juce::String& label)
 {
     auto l = std::make_unique<Labeled>();
-    auto* cb = new juce::ComboBox();
+    auto* cb = new AltReset<juce::ComboBox>();
+    cb->onAltClick = [this, id] { resetParam (id); };
     if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter (id)))
         cb->addItemList (param->choices, 1);
     else if (auto* ip = dynamic_cast<juce::AudioParameterInt*> (proc.apvts.getParameter (id)))
@@ -867,7 +898,8 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::combo (const juce::String& id, co
 ChordAdictoEditor::Labeled& ChordAdictoEditor::knob (const juce::String& id, const juce::String& label)
 {
     auto l = std::make_unique<Labeled>();
-    auto* s = new juce::Slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+    auto* s = new AltReset<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+    s->onAltClick = [this, id] { resetParam (id); };
     s->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     s->setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
     s->setColour (juce::Slider::textBoxTextColourId, text);
@@ -887,7 +919,8 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::knob (const juce::String& id, con
 ChordAdictoEditor::Labeled& ChordAdictoEditor::toggleButton (const juce::String& id, const juce::String& text)
 {
     auto l = std::make_unique<Labeled>();
-    auto* b = new juce::TextButton (text);
+    auto* b = new AltReset<juce::TextButton> (text);
+    b->onAltClick = [this, id] { resetParam (id); };
     b->setClickingTogglesState (true);
     b->setColour (juce::TextButton::buttonOnColourId, accent);
     b->setColour (juce::TextButton::textColourOnId, bg);
@@ -909,13 +942,30 @@ bool ChordAdictoEditor::allOn (const char* prefix) const
 ChordAdictoEditor::Labeled& ChordAdictoEditor::toggle (const juce::String& id, const juce::String& label)
 {
     auto l = std::make_unique<Labeled>();
-    auto* b = new juce::ToggleButton (label);
+    auto* b = new AltReset<juce::ToggleButton> (label);
+    b->onAltClick = [this, id] { resetParam (id); };
     l->control.reset (b);
     l->ba = std::make_unique<ButtonAttachment> (proc.apvts, id, *b);
     addAndMakeVisible (*b);
     auto& ref = *l;
     controls[id] = std::move (l);
     return ref;
+}
+
+void ChordAdictoEditor::resetParam (const juce::String& id)
+{
+    if (auto* p = proc.apvts.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->getDefaultValue());
+        p->endChangeGesture();
+    }
+}
+
+void ChordAdictoEditor::resetAll (const char* prefix)
+{
+    for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
+        resetParam (degreeId (prefix, d));
 }
 
 void ChordAdictoEditor::setAll (const char* prefix, int value)

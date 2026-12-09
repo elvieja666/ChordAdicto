@@ -27,6 +27,31 @@ private:
 // de modo y marca el paso que esta sonando.
 // Arp por renglones (tipo Spire / Electrax): columnas = pasos; renglones = Paso (prendido),
 // Nota (del acorde), Octava (-2..+2) y Largo (25% a ligado).
+// Control con Option + click (Alt en Windows): vuelve a su valor por defecto en vez de hacer lo de siempre
+template <class Base>
+struct AltReset : public Base
+{
+    using Base::Base;
+    std::function<void()> onAltClick;
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        swallowed = e.mods.isAltDown() && ! e.mods.isPopupMenu() && onAltClick != nullptr;
+        if (swallowed) { onAltClick(); return; }
+        Base::mouseDown (e);
+    }
+    void mouseDrag (const juce::MouseEvent& e) override { if (! swallowed) Base::mouseDrag (e); }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (swallowed) { swallowed = false; return; }
+        Base::mouseUp (e);
+    }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! swallowed) Base::mouseDoubleClick (e); }
+
+private:
+    bool swallowed = false;
+};
+
 class ArpStepGrid : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -108,6 +133,8 @@ private:
     Labeled& knob   (const juce::String& id, const juce::String& label);
     Labeled& toggle (const juce::String& id, const juce::String& label);
     Labeled& toggleButton (const juce::String& id, const juce::String& text);   // boton que queda prendido
+    void resetParam (const juce::String& id);         // Option + click: valor por defecto
+    void resetAll (const char* prefix);               // idem en los 7 pads
     void timerCallback() override;
 
     ChordAdictoProcessor& proc;
@@ -123,9 +150,9 @@ private:
     void askArpPresetName();
     void saveArpPresetAs (const juce::String& name);
     void updateArpPresetButton();
-    juce::ComboBox allColours, allRhythms;   // cambian el color / el ritmo de todos los pads
-    juce::TextButton allVL { "Voice leading" };
-    juce::TextButton allOpen { "Abierto" }, allBass { "Bajo" };   // prenden o apagan en los 7 pads
+    AltReset<juce::ComboBox> allColours, allRhythms;   // cambian el color / el ritmo de todos los pads
+    AltReset<juce::TextButton> allVL { "Voice leading" };
+    AltReset<juce::TextButton> allOpen { "Abierto" }, allBass { "Bajo" };   // prenden o apagan en los 7 pads
     bool allOn (const char* prefix) const;
     juce::Label allColoursLabel;
     juce::Label arpChordLabel;
