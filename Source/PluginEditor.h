@@ -66,6 +66,7 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     int degree() const;
 
@@ -75,6 +76,7 @@ private:
     juce::Rectangle<float> gridArea() const;
     juce::Rectangle<float> keysArea() const;
     void setAt (juce::Point<float>);
+    int roleAt (juce::Point<float>, bool needRow, int* row) const;
 };
 
 // ============================================================================

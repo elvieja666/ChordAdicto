@@ -5,9 +5,7 @@
 #include <atomic>
 #include "ChordEngine.h"
 
-class ChordAdictoProcessor : public juce::AudioProcessor,
-                             private juce::AudioProcessorValueTreeState::Listener,
-                             private juce::AsyncUpdater
+class ChordAdictoProcessor : public juce::AudioProcessor
 {
 public:
     static constexpr int numDegrees = 7;
@@ -58,7 +56,10 @@ public:
 
     // Voicing por pad: octava (-2..+2) de cada nota del acorde, por funcion (0 Fund, 1 9na, 2 3ra, 3 11na, 4 5ta, 6 7ma)
     int  padOffset (int degree, int role) const;
-    int  placementOffset (int degree, int role) const;   // lo que corre el Registro (voice leading) esa nota, en octavas
+    // Tres capas, en octavas respecto de la posicion fundamental: lo tuyo (padOffset), lo que movio
+    // el Voice leading (placementOffset) y lo que movio Abierto (openOffset). Suena la suma.
+    int  placementOffset (int degree, int role) const;
+    int  openOffset (int degree, int role) const;
     void setPadOffset (int degree, int role, int octave);
     void resetPadVoicing (int degree);
     bool padVoicingEdited (int degree) const;
@@ -66,9 +67,6 @@ public:
     std::vector<VoicedNote> padVoicingNotes (int degree) const;
     enum VoicingAction { InvertUp = 0, InvertDown, OpenDrop2, ResetVoicing };
     void padVoicingAction (int degree, int action);
-    // "Abierto" (por pad): baja una octava la segunda nota desde arriba (se ve en la grilla del editor);
-    // al apagarlo, esa nota vuelve a su lugar sin tocar el resto de lo editado
-    void syncOpen();
     bool usesFlats() const;
     int  activeChordCount() const;   // acordes vivos (para pruebas)
     juce::String describeChords() const;   // la tonalidad se escribe con bemoles
@@ -79,12 +77,6 @@ public:
     {
         return note >= 0 && note < 128 && ((soundingNotes[(size_t) (note / 64)].load() >> (note % 64)) & 1u) != 0;
     }
-private:
-    std::array<std::atomic<int>, 7> openRole;   // que nota bajo "Abierto" en cada pad (-1 ninguna)
-    std::array<std::atomic<bool>, 7> openApplied;   // en que pads esta aplicado "Abierto"
-    void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
-    void handleAsyncUpdate() override { syncOpen(); }
-public:
     bool exportChordMidi (int degree, const juce::File&) const;   // un compas de ese acorde, para arrastrar el pad
 
     // Estado para pintar
@@ -127,7 +119,7 @@ private:
         int blackKeys = 0;   // Pentatonica, Bajo del acorde, Acordes prestados, Pasan tal cual, Apagadas
         std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal o Voice leading
         int homeColour = 0;   // color del i (referencia del voice leading)
-        std::array<bool, numDegrees> bass {};   // Bajo por acorde
+        std::array<bool, numDegrees> bass {}, open {};   // Bajo y Abierto por acorde
         std::array<int, numDegrees> noteOctaves {};   // octava de cada nota del acorde por pad (empaquetado)
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
@@ -140,7 +132,9 @@ private:
     Settings readSettings() const;
     void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev, int transpose = 0) const;
     std::array<std::atomic<int>, numDegrees> padVoicing;
-    std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;   // voicing segun el renglon Registro del pad
+    std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;
+    int openRoleFor (const Settings&, int degree) const;   // que nota baja Abierto (-1 ninguna)
+    chord::VoiceOffsets totalOffsets (const Settings&, int degree) const;   // lo tuyo + Abierto   // voicing segun el renglon Registro del pad
 
     // Raw output events: se ordenan y pasan por un contador por nota antes de salir
     struct RawEvent

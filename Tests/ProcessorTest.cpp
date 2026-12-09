@@ -254,44 +254,63 @@ int main()
         setParam (p, "chordCol1", chord::Triada);
     }
 
-    // 2c) "Abierto": se ve en la grilla del editor (la segunda desde arriba en -1) y al apagarlo vuelve
+    // 2c) Capas: lo tuyo, Abierto y Voice leading van por separado
     {
         auto voices = [&p] (int d) { std::vector<int> v; for (auto& n : p.padVoicingNotes (d)) if (n.role >= 0) v.push_back (n.note); return v; };
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
-        p.setPadOffset (0, 0, 1);   // una edicion propia en el i: la fundamental arriba
         std::array<std::vector<int>, 7> before;
         for (int d = 0; d < 7; ++d) before[(size_t) d] = voices (d);
 
         for (int d = 1; d <= 7; ++d) setParam (p, ("open" + juce::String (d)).toRawUTF8(), 1.0f);
-        p.syncOpen();
-        bool ok = true;
+        bool ok = true, layers = true;
         for (int d = 0; d < 7; ++d)
         {
             const auto& b = before[(size_t) d];
             auto expect = b; expect[expect.size() - 2] -= 12; std::sort (expect.begin(), expect.end());
             ok &= voices (d) == expect;
+            int opens = 0;
+            for (int role = 0; role < 7; ++role) { opens += p.openOffset (d, role) == -1; layers &= p.padOffset (d, role) == 0; }
+            layers &= opens == 1 && ! p.padVoicingEdited (d);
         }
         check (ok, "Abierto: la segunda desde arriba baja una octava en los 7 pads");
-        int minusOnes = 0;
-        for (int role = 0; role < 7; ++role) minusOnes += p.padOffset (3, role) == -1;
-        check (minusOnes == 1, "Abierto: se ve en la grilla (una nota en -1)");
+        check (layers, "Abierto: va en su propia capa (tu capa queda en 0)");
 
-        // sesion con Abierto prendido: al abrirla no se aplica dos veces
+        // con Abierto prendido muevo una nota yo: al apagar Abierto, lo mio queda y lo de Abierto se va
+        int openRole = -1;
+        for (int role = 0; role < 7; ++role) if (p.openOffset (4, role) == -1) openRole = role;
+        p.setPadOffset (4, 0, 1);
+        const auto withBoth = voices (4);
+        setParam (p, "open5", 0.0f);
+        check (p.padOffset (4, 0) == 1 && p.openOffset (4, openRole) == 0 && voices (4) != withBoth,
+               "Abierto apagado: se va solo lo de Abierto, lo tuyo queda");
+        setParam (p, "open5", 1.0f);
+        check (voices (4) == withBoth, "Abierto prendido de nuevo: vuelve igual (no se aplica dos veces)");
+
+        // sesion con Abierto prendido: al abrirla queda igual
         {
             juce::MemoryBlock mb; p.getStateInformation (mb);
-            ChordAdictoProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); q.syncOpen();
+            ChordAdictoProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
             bool same = true;
-            for (int d = 0; d < 7; ++d) for (int role = 0; role < 7; ++role) same &= q.padOffset (d, role) == p.padOffset (d, role);
+            for (int d = 0; d < 7; ++d) same &= q.padVoicingNotes (d).size() == p.padVoicingNotes (d).size() && voices (d) == [&] { std::vector<int> v; for (auto& n : q.padVoicingNotes (d)) if (n.role >= 0) v.push_back (n.note); return v; }();
             check (same, "Abierto: al reabrir la sesion queda igual");
         }
 
-        p.setPadOffset (4, 4, p.padOffset (4, 4) + 1);   // otra edicion con Abierto prendido
+        // Voice leading + Abierto + lo tuyo: suena la suma, y "volver a automatico" borra solo lo tuyo
+        setParam (p, "place5", 1.0f);
+        const auto autoV = [&] { p.setPadOffset (4, 0, 0); return voices (4); }();
+        bool sum = true;
+        for (int role : chord::chordRoles (p.colourOf (4)))
+            sum &= p.placementOffset (4, role) + p.openOffset (4, role) + p.padOffset (4, role) >= -2;
+        p.setPadOffset (4, 2, 1);
+        check (sum && voices (4) != autoV, "Capas: lo tuyo se suma a Voice leading y Abierto");
+        p.setPadOffset (4, 2, 0);
+        check (voices (4) == autoV, "Volver a automatico: queda lo de Voice leading y Abierto");
+        setParam (p, "place5", 0.0f);
+
         for (int d = 1; d <= 7; ++d) setParam (p, ("open" + juce::String (d)).toRawUTF8(), 0.0f);
-        p.syncOpen();
         ok = true;
-        for (int d = 0; d < 7; ++d) if (d != 4) ok &= voices (d) == before[(size_t) d];
-        check (ok && p.padOffset (0, 0) == 1, "Abierto apagado: todo vuelve como estaba (y la edicion propia queda)");
-        check (p.padOffset (4, 4) == 1, "Abierto apagado: lo editado con Abierto prendido se mantiene");
+        for (int d = 0; d < 7; ++d) ok &= voices (d) == before[(size_t) d];
+        check (ok, "Abierto apagado: todo vuelve como estaba");
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
     }
 
@@ -303,9 +322,9 @@ int main()
         check (voices (0).size() == i0.size() - 1 && voices (0).front() > i0.front() && voices (3) == iv0,
                "Bajo por pad: sin bajo en el i, el iv sigue igual");
         setParam (p, "bass1", 1.0f);
-        setParam (p, "open4", 1.0f); p.syncOpen();
+        setParam (p, "open4", 1.0f);
         check (voices (0) == i0 && voices (3) != iv0, "Abierto por pad: solo cambia el iv");
-        setParam (p, "open4", 0.0f); p.syncOpen();
+        setParam (p, "open4", 0.0f);
         check (voices (3) == iv0, "Abierto por pad: al apagarlo vuelve");
     }
 
@@ -909,7 +928,7 @@ int main()
                 else if (action == 19) setParam (p, "arpRate", (float) r.nextInt (6));
                 else if (action == 20) setParam (p, "trigOct", (float) r.nextInt (4));
                 else if (action == 21) setParam (p, ("bass" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2));
-                else { setParam (p, ("open" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2)); p.syncOpen(); }
+                else { setParam (p, ("open" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2)); }
                 account (run (p, &ph, evs, 1 + r.nextInt (6), clock));
             }
             std::vector<Ev> rel;
@@ -932,7 +951,7 @@ int main()
             setParam (p, ("place" + juce::String (d)).toRawUTF8(), 0); setParam (p, ("bass" + juce::String (d)).toRawUTF8(), 1);
             setParam (p, ("open" + juce::String (d)).toRawUTF8(), 0);
         }
-        p.syncOpen();
+       
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
     }
 
@@ -1035,6 +1054,12 @@ int main()
                          { { 0, 4 } }, { { 4, 4 }, { 6, 4 } }, { { 11, 4 } }, { { 7, 8 } },
                          { { 0, 4 } }, { { 4, 4 } }, { { 9, 4 } }, {},
                          { { 0, 2 } }, { { 4, 2 } }, { { 11, 4 }, { 1, 4 } }, { { 7, 4 } } });
+        {   // el pad que muestra el voicing, con las tres capas: Voice leading, Abierto y una edicion propia
+            const int d = p.arpDegree.load();
+            setParam (p, ("place" + juce::String (d + 1)).toRawUTF8(), 1.0f);
+            setParam (p, ("open" + juce::String (d + 1)).toRawUTF8(), 1.0f);
+            p.setPadOffset (d, 0, 1);
+        }
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         check (ed != nullptr && ed->getWidth() > 0, "Editor");
         auto img = ed->createComponentSnapshot (ed->getLocalBounds());
