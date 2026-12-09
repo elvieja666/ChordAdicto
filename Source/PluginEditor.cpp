@@ -980,14 +980,14 @@ void ChordAdictoEditor::resized()
         const int rhythmRowY = colourRowY + padComboH + 4;
         allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
         allPlacements.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);   // segundo: registro
-        allRhythms.setBounds (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);   // tercero: ritmo
         {
-            auto r4 = juce::Rectangle<int> (c.getX() + 10, rhythmRowY + 2 * (padComboH + 4), c.getWidth() - 20, padComboH);
-            const int half = (r4.getWidth() - 4) / 2;
-            allOpen.setBounds (r4.removeFromLeft (half));
-            r4.removeFromLeft (4);
-            allBass.setBounds (r4);
+            auto r3 = juce::Rectangle<int> (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);   // tercero: Abierto / Bajo
+            const int half = (r3.getWidth() - 4) / 2;
+            allOpen.setBounds (r3.removeFromLeft (half));
+            r3.removeFromLeft (4);
+            allBass.setBounds (r3);
         }
+        allRhythms.setBounds (c.getX() + 10, rhythmRowY + 2 * (padComboH + 4), c.getWidth() - 20, padComboH);   // cuarto: ritmo
         allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
 
         // Strum, en la columna de Acordes (debajo del titulo)
@@ -1012,13 +1012,13 @@ void ChordAdictoEditor::resized()
         col.removeFromTop (4);
         controls.at (degreeId ("place", d))->control->setBounds (col.removeFromTop (padComboH));
         col.removeFromTop (4);
-        controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));
+        auto r3 = col.removeFromTop (padComboH);   // tercero: Abierto / Bajo
+        const int half = (r3.getWidth() - 4) / 2;
+        controls.at (degreeId ("open", d))->control->setBounds (r3.removeFromLeft (half));
+        r3.removeFromLeft (4);
+        controls.at (degreeId ("bass", d))->control->setBounds (r3);
         col.removeFromTop (4);
-        auto r4 = col.removeFromTop (padComboH);
-        const int half = (r4.getWidth() - 4) / 2;
-        controls.at (degreeId ("open", d))->control->setBounds (r4.removeFromLeft (half));
-        r4.removeFromLeft (4);
-        controls.at (degreeId ("bass", d))->control->setBounds (r4);
+        controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));   // cuarto: ritmo
     }
 
     area.removeFromTop (gap);
