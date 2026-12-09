@@ -726,25 +726,35 @@ void ChordAdictoProcessor::scheduleArps (const Settings& s, const BlockTiming& t
                 updateDegreeMask();
                 continue;
             }
-            const double delta = ppqStart - c.prevPpqEnd;
+            // El salto se redondea a pasos enteros: Logic informa la posicion con pequenas diferencias y un salto
+            // de "casi" una vuelta dejaba el patron corrido un paso (la vuelta arrancaba en el paso 2).
             const double stepLen = s.arpStepBeats;
-            const long long lastIdxOld = (long long) std::floor (c.lastFiredPpq / stepLen + 1e-6);
+            const long long steps = (long long) std::llround ((ppqStart - c.prevPpqEnd) / stepLen);
+            const double delta = (double) steps * stepLen;
             for (int i = 0; i < c.numArpNotes; ++i)
             {
                 c.arpNotes[(size_t) i].onPpq  += delta;
                 c.arpNotes[(size_t) i].offPpq += delta;
             }
-            c.lastFiredPpq += delta;
             c.pressPpq += delta;
             // el patron sigue donde iba (el paso siguiente al ultimo que sono)
             if (c.lastFiredPpq > -1.0e8)
-                c.patternOrigin += (long long) std::floor (c.lastFiredPpq / stepLen + 1e-6) - lastIdxOld;
+            {
+                c.lastFiredPpq += delta;
+                c.patternOrigin += steps;
+            }
             else
                 c.patternOrigin = (long long) std::ceil (ppqStart / stepLen - 1e-9);
         }
 
-        // Pasos que empiezan en este bloque
-        for (double k = std::ceil (ppqStart / len - 1e-9); k * len < ppqEnd; k += 1.0)
+        // Pasos que empiezan en este bloque. Si la posicion que informa el DAW salto un poquito para adelante
+        // (Logic "tiembla"), un paso puede caer en el hueco entre el final del bloque anterior y el principio
+        // de este: tambien se toca (al principio del bloque). Antes se perdia, y si era el paso 1 del loop,
+        // la vuelta arrancaba en el paso 2.
+        double from = ppqStart;
+        if (c.prevPpqEnd < ppqStart && ppqStart - c.prevPpqEnd < juce::jmax (jumpTolerance, len))
+            from = c.prevPpqEnd;
+        for (double k = std::ceil (from / len - 1e-9); k * len < ppqEnd; k += 1.0)
         {
             const double start = k * len;
             if (start <= c.lastFiredPpq + 1e-9 || start < c.pressPpq - 1e-9) continue;

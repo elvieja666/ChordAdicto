@@ -38,9 +38,8 @@ namespace
     }
 
     // Corre 'blocks' bloques; 'input' se mete en el bloque que corresponda
-    std::vector<Ev> run (ChordAdictoProcessor& p, FakePlayHead* ph, std::vector<Ev> input, int blocks, juce::int64& clock)
+    std::vector<Ev> run (ChordAdictoProcessor& p, FakePlayHead* ph, std::vector<Ev> input, int blocks, juce::int64& clock, int bs = 512)
     {
-        constexpr int bs = 512;
         std::vector<Ev> out;
         juce::AudioBuffer<float> buf (0, bs);
         for (int b = 0; b < blocks; ++b)
@@ -866,6 +865,68 @@ int main()
             check (shorts == 0 && n >= 32, phase == 0 ? "Loop alineado: ninguna nota cortada"
                                                     : "Loop a mitad de bloque: la primera nota de cada vuelta no se corta");
         }
+    }
+
+    // 11f2) Loop de Logic con la posicion "temblando" (Logic informa el ppq con pequenas diferencias):
+    //       cada vuelta del loop arranca en el paso 1
+    {
+        flush (p, ph, clock);
+        setParam (p, "rhy1", chord::Arpegio); setParam (p, "arpLatch", 0.0f); setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);
+        setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } });
+        // nota del paso 1 sin loop
+        int step1 = -1;
+        {
+            ph.playing = true; ph.ppq = 0.0;
+            auto out = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 3, clock);
+            for (auto& e : out) if (e.m.isNoteOn()) { step1 = e.m.getNoteNumber(); break; }
+            run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);
+            ph.playing = false; flush (p, ph, clock);
+        }
+        juce::Random r (7);
+        int loops = 0, wrong = 0;
+        for (int run_ = 0; run_ < 40; ++run_)
+        {
+            const juce::int64 L = 48000 * (1 + r.nextInt (2));   // ciclo de 1 o 2 compases
+            const int bs = 128 << r.nextInt (3);                 // bloque de 128, 256 o 512
+            const double jit = 0.002 + 0.02 * r.nextDouble();
+            const bool noteOffEarly = r.nextBool();              // la region: nota hasta el final del loop o un poco antes
+            ph.playing = true;
+            juce::int64 T = r.nextInt ((int) L / bs) * bs;   // arranca en cualquier lugar del ciclo
+            const juce::int64 offAt = noteOffEarly ? L - 3000 : L;   // la nota de la region: de 0 a L (o un poco antes)
+            bool held = false;
+            juce::int64 wrapAt = -1;
+            for (int b = 0; b < 1200; ++b)
+            {
+                std::vector<Ev> evs;
+                for (juce::int64 i = 0; i < bs; ++i)
+                {
+                    const juce::int64 pos = (T + i) % L;
+                    if (held && (pos == offAt % L)) { evs.push_back ({ clock + i, juce::MidiMessage::noteOff (1, 48) }); held = false; }
+                    if (pos == 0)
+                    {
+                        evs.push_back ({ clock + i, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
+                        held = true;
+                        wrapAt = clock + i;
+                    }
+                }
+                ph.ppq = (double) (T % L) / 24000.0 + (r.nextDouble() * 2.0 - 1.0) * jit;
+                auto out = run (p, &ph, evs, 1, clock, bs);
+                if (wrapAt >= 0)
+                    for (auto& e : out)
+                        if (e.m.isNoteOn() && e.t >= wrapAt)
+                        {
+                            ++loops; wrong += e.m.getNoteNumber() != step1 ? 1 : 0;
+                            wrapAt = -1; break;
+                        }
+                T = (T + bs) % L;
+            }
+            run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 1, clock, bs);
+            ph.playing = false; flush (p, ph, clock);
+        }
+        if (wrong) std::printf ("      vueltas=%d mal=%d\n", loops, wrong);
+        check (loops > 100 && wrong == 0, "Loop con la posicion temblando: cada vuelta arranca en el paso 1");
+        flush (p, ph, clock);
+        setParam (p, "rhy1", chord::Sostenido);
     }
 
     // 11g) Con el transporte andando, tocar a mitad de compas arranca del paso 1 (en la grilla)
