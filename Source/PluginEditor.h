@@ -121,7 +121,8 @@ private:
     void askArpPresetName();
     void saveArpPresetAs (const juce::String& name);
     void updateArpPresetButton();
-    juce::ComboBox allColours, allRhythms, allPlacements;   // cambian el color / el ritmo de todos los pads
+    juce::ComboBox allColours, allRhythms;   // cambian el color / el ritmo de todos los pads
+    juce::TextButton allVL { "Voice leading" };
     juce::TextButton allOpen { "Abierto" }, allBass { "Bajo" };   // prenden o apagan en los 7 pads
     bool allOn (const char* prefix) const;
     juce::Label allColoursLabel;

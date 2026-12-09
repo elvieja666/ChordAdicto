@@ -662,7 +662,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         addAndMakeVisible (*pads.back());
         combo (degreeId ("chordCol", d), {});
         combo (degreeId ("rhy", d), {});
-        combo (degreeId ("place", d), {});
+        static_cast<juce::TextButton*> (toggleButton (degreeId ("place", d), "Voice leading").control.get())
+            ->setTooltip (juce::String::fromUTF8 ("Voice leading: la inversi\xc3\xb3n m\xc3\xa1s cercana al i. Apagado: posici\xc3\xb3n fundamental (en orden del i al VII). Se ve en la grilla de Voicing, y el arpegio de este acorde tambi\xc3\xa9n lo sigue."));
         static_cast<juce::TextButton*> (toggleButton (degreeId ("open", d), "Abierto").control.get())->setTooltip ("Voicing abierto en este acorde: la segunda nota desde arriba baja una octava (se ve en la grilla de Voicing).");
         static_cast<juce::TextButton*> (toggleButton (degreeId ("bass", d), "Bajo").control.get())->setTooltip ("Agrega la fundamental una octava abajo de este acorde.");
     }
@@ -687,13 +688,12 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     addAndMakeVisible (allRhythms);
 
     // Registro de todos los pads
-    if (auto* pp = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter ("place1")))
-        allPlacements.addItemList (pp->choices, 1);
-    allPlacements.setTextWhenNothingSelected ("Registro: varios");
-    allPlacements.setJustificationType (juce::Justification::centred);
-    allPlacements.setTooltip (juce::CharPointer_UTF8 ("D\xc3\xb3nde suena cada acorde: Normal (en orden del i al VII) o Voice leading (la inversi\xc3\xb3n m\xc3\xa1s cercana al i). Para mover notas sueltas de octava, us\xc3\xa1 el editor de Voicing. Lo que grab\xc3\xa1s en la progresi\xc3\xb3n guarda esta info. El arpegio de ese acorde tambi\xc3\xa9n lo sigue."));
-    allPlacements.onChange = [this] { if (allPlacements.getSelectedId() > 0) setAll ("place", allPlacements.getSelectedId() - 1); };
-    addAndMakeVisible (allPlacements);
+    allVL.setClickingTogglesState (false);
+    allVL.setColour (juce::TextButton::buttonOnColourId, accent);
+    allVL.setColour (juce::TextButton::textColourOnId, bg);
+    allVL.setTooltip ("Prende o apaga Voice leading en los 7 pads.");
+    allVL.onClick = [this] { setAll ("place", allOn ("place") ? 0 : 1); };
+    addAndMakeVisible (allVL);
 
     allColoursLabel.setText ("Cambiar todos", juce::dontSendNotification);
     allColoursLabel.setFont (juce::FontOptions (12.0f));
@@ -779,7 +779,6 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     setSize (W, topH + gap + padH + 4 * padComboH + 16 + gap + sectionH + gap + arpH + margin);
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
-    syncAllCombo (allPlacements, "place");
     startTimerHz (20);
 }
 
@@ -897,6 +896,7 @@ void ChordAdictoEditor::timerCallback()
 {
     if (allOpen.getToggleState() != allOn ("open")) allOpen.setToggleState (allOn ("open"), juce::dontSendNotification);
     if (allBass.getToggleState() != allOn ("bass")) allBass.setToggleState (allOn ("bass"), juce::dontSendNotification);
+    if (allVL.getToggleState() != allOn ("place")) allVL.setToggleState (allOn ("place"), juce::dontSendNotification);
     {
         const int d = voicingEditor.degree();
         const auto t = proc.chordNameAt (d) + "  (" + proc.romanFor (d) + ")" + (proc.padVoicingEdited (d) ? juce::String (" *") : juce::String());
@@ -909,7 +909,6 @@ void ChordAdictoEditor::timerCallback()
     }
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
-    syncAllCombo (allPlacements, "place");
     if (! arpPresetBtn.getButtonText().endsWith (proc.arpPresetName) || (proc.arpPresetName.isEmpty() && arpPresetBtn.getButtonText() != "Presets"))
         updateArpPresetButton();
 
@@ -985,7 +984,7 @@ void ChordAdictoEditor::resized()
         const int colourRowY = c.getY() + padH + 4;
         const int rhythmRowY = colourRowY + padComboH + 4;
         allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
-        allPlacements.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);   // segundo: registro
+        allVL.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);   // segundo: voice leading
         {
             auto r3 = juce::Rectangle<int> (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);   // tercero: Abierto / Bajo
             const int half = (r3.getWidth() - 4) / 2;

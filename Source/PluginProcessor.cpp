@@ -5,7 +5,6 @@ namespace
 {
     // Renglon "Registro" de cada pad
     enum Placement { PlaceNormal = 0, PlaceVoiceLeading, numPlacements };
-    const juce::StringArray placementNames { "Normal", "Voice leading" };
     bool isVoiceLeading (int p) { return p == PlaceVoiceLeading; }
 
     // Octava de cada funcion del acorde (-2..+2), 3 bits por funcion
@@ -87,7 +86,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     {
         choice (degreeId ("chordCol", d), "Color " + String (d + 1), colours, chord::Triada);
         choice (degreeId ("rhy", d), "Ritmo " + String (d + 1), rhythms, chord::Sostenido);
-        choice (degreeId ("place", d), "Registro " + String (d + 1), placementNames, PlaceNormal);
+        toggle (degreeId ("place", d), "Voice leading " + String (d + 1), false);   // apagado = Normal
         toggle (degreeId ("open", d), "Abierto " + String (d + 1), false);
         toggle (degreeId ("bass", d), "Bajo " + String (d + 1), true);
     }
