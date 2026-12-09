@@ -488,7 +488,7 @@ std::vector<int> ChordAdictoProcessor::blackKeyNotes (const Settings& s, int not
     {
         static const int major[5] = { 0, 2, 4, 7, 9 }, minor[5] = { 0, 3, 5, 7, 10 };
         const int* penta = s.scale == chord::Mayor ? major : minor;
-        add (octaveC + s.key + penta[idx]);
+        add (octaveC + 12 + s.key + penta[idx]);   // una octava arriba de la de acordes: zona de melodia
     }
     else if (s.blackKeys == BlackBass)   // Fund, 3ra, 5ta, 7ma y 8va del ultimo acorde tocado
     {
@@ -510,9 +510,7 @@ std::vector<int> ChordAdictoProcessor::blackKeyNotes (const Settings& s, int not
         vs.fold = false;
         const auto home = chord::buildChord (s.key, s.scale, 0, s.homeColour);
         std::vector<int> prev;
-        const int rel = note - s.triggerBase;
-        const int octaves = rel >= 0 ? rel / 12 : -((-rel + 11) / 12);   // como las blancas: la octava sube o baja el acorde
-        for (int n : chord::voice (ch, vs, prev, &home)) add (n + 12 * octaves);
+        for (int n : chord::voice (ch, vs, prev, &home)) add (n);
     }
     return out;
 }
@@ -865,18 +863,21 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 {
                     const int note = m.getNoteNumber();
                     const int ch = m.getChannel();
-                    // Todas las teclas blancas tocan acordes. La octava de "Teclas de acordes" suena normal;
-                    // cada octava de mas o de menos sube o baja el acorde una octava.
+                    // Solo la octava de "Teclas de acordes": blancas = acordes, negras = segun "Teclas negras".
+                    // El resto del teclado pasa tal cual (para tocar la melodia en la misma pista).
                     const int rel = note - s.triggerBase;
-                    const int deg = whiteKeyIndex (((rel % 12) + 12) % 12);
-                    if (deg >= 0)
+                    const int deg = (rel >= 0 && rel < 12) ? whiteKeyIndex (rel) : -1;
+                    if (rel < 0 || rel >= 12)
                     {
-                        const int octaves = rel >= 0 ? rel / 12 : -((-rel + 11) / 12);
+                        emitNote (pos, m.isNoteOn(), ch, note, m.getVelocity());
+                    }
+                    else if (deg >= 0)
+                    {
                         const int id = ch * 128 + note;
-                        if (m.isNoteOn()) pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true, 12 * octaves);
+                        if (m.isNoteOn()) pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true);
                         else              releaseChord (id, pos);
                     }
-                    else   // teclas negras: segun "Teclas negras"
+                    else   // teclas negras de la octava de acordes: segun "Teclas negras"
                     {
                         const int id = ch * 128 + note;
                         if (s.blackKeys == BlackThru)

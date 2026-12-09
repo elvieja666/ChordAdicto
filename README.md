@@ -10,10 +10,10 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 
 1. Cargá Chord Adicto en el slot **MIDI FX** de una pista de instrumento.
 2. Elegí **Tónica** y **Escala**.
-3. Tocá **cualquier tecla blanca del teclado**: C = I, D = ii, E = iii… hasta B = vii. En la octava de **Teclas de acordes** (por defecto **C2 a B2**) el acorde suena como está armado; cada octava más arriba o más abajo toca el mismo acorde una octava más alto o más bajo.
-4. Las **teclas negras** (C# D# F# G# A#) hacen lo que elijas en **Teclas negras**:
-   - **Pentatónica** (por defecto): una nota de la pentatónica de la tonalidad por tecla, para tocar melodías sin salirte. En Mayor es la pentatónica mayor (1 2 3 5 6); en las demás escalas, la menor (1 b3 4 5 b7). Cada octava sube o baja la nota.
-   - **Bajo del acorde**: Fund, 3ra, 5ta, 7ma y 8va del último acorde que tocaste, en la octava donde tocás (ideal para el 808).
+3. Tocá las teclas blancas de la octava de **Teclas de acordes** (por defecto **C2 a B2**): C = I, D = ii, E = iii… hasta B = vii. El resto del teclado pasa tal cual, así tocás la melodía en la misma pista.
+4. Las **teclas negras de esa octava** (C# D# F# G# A#) hacen lo que elijas en **Teclas negras**:
+   - **Pentatónica** (por defecto): una nota de la pentatónica de la tonalidad por tecla, para tocar melodías sin salirte. En Mayor es la pentatónica mayor (1 2 3 5 6); en las demás escalas, la menor (1 b3 4 5 b7). Suena una octava arriba de la de acordes.
+   - **Bajo del acorde**: Fund, 3ra, 5ta, 7ma y 8va del último acorde que tocaste, en la octava de acordes (ideal para el 808).
    - **Acordes prestados**: en Mayor, C# = bII, D# = bIII, F# = iv, G# = bVI, A# = bVII; en las escalas menores, C# = bII, D# = IV, F# = V, G# = I (mayor) y A# = II (mayor). Suenan sostenidos, en la inversión más cercana al i.
    - **Pasan tal cual** o **Apagadas**.
 5. También podés hacer click en los pads para escuchar los acordes.
@@ -27,7 +27,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 | | **V mayor** | En Menor o Dórica, el v pasa a ser mayor (Em → E, Em7 → E7) y el resto de los acordes no cambia. Sirve para Am – C – G – E, donde hace falta el G del VII y el E mayor a la vez. El arpegio sobre el V también usa la sensible (G#). |
 | | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). |
 | Pads | **Color** (combo de arriba) | Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, para ese acorde. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
-| | **Registro** (segundo renglón) | *Normal*: posición fundamental, en orden del i al VII. *Voice leading*: la inversión más cercana al i (siempre la misma). Para subir o bajar todo el acorde, tocalo en otra octava del teclado; para mover notas sueltas, usá el editor de Voicing. El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
+| | **Registro** (segundo renglón) | *Normal*: posición fundamental, en orden del i al VII. *Voice leading*: la inversión más cercana al i (siempre la misma). Para mover notas de octava (o todo el acorde), usá el editor de Voicing. El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
 | | **Ritmo** (tercer renglón) | *Sostenido*, *Strum* o *Arpegio*, para cada acorde por separado. |
 | Acordes (izquierda) | **Cambiar todos: color** | Cambia el color de los 7 pads a la vez. Después podés cambiar cada uno abajo de su pad; si quedan distintos, dice *Color: varios* (y lo mismo con *Registro* y *Ritmo*). |
 | | **Cambiar todos: ritmo** | Lo mismo para el ritmo: Sostenido, Strum o Arpegio en los 7 pads de una vez. |
@@ -76,7 +76,7 @@ Colores de los pads: verde = sostenido, naranja = strum, violeta = arpegio.
 - **Grabar**: cada acorde que tocás, con el teclado o en los pads, se escribe en el casillero marcado y pasa al siguiente.
 - Click en un casillero para marcarlo; click derecho lo vacía. **Limpiar** borra todo.
 - **Tocar con el proyecto**: con Logic en play, el plugin toca la progresión solo, un acorde por compás, con el ritmo de cada acorde.
-- Cada casillero **guarda la info del acorde al grabarlo**: color, ritmo, registro, el voicing del editor y **la octava del teclado en la que lo tocaste** (se ve abajo del nombre, por ejemplo *Tríada · Arpegio · VL* · −1 oct; un * marca un voicing editado). Si después cambiás el pad, la progresión sigue sonando igual, también al arrastrarla a la pista.
+- Cada casillero **guarda la info del acorde al grabarlo**: color, ritmo, registro y el voicing del editor (se ve abajo del nombre, por ejemplo *Tríada · Arpegio · VL*; un * marca un voicing editado). Si después cambiás el pad, la progresión sigue sonando igual, también al arrastrarla a la pista.
 - **Arrastrá la franja** a la pista para crear una región MIDI, o usá **Guardar .mid**.
 
 El .mid no lleva tempo, así que toma el tempo del proyecto. El strum se calcula con el tempo actual.

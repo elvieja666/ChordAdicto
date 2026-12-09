@@ -174,7 +174,7 @@ int main()
         check (play (53) == normal, "Registro: Normal / Voice leading sin flechas");
     }
 
-    // 2) Todo el teclado: cada octava sube o baja el acorde; las negras pasan tal cual (o no suenan)
+    // 2) Teclado: solo la octava de acordes toca acordes; el resto pasa tal cual
     {
         auto chordAt = [&] (int key)
         {
@@ -188,22 +188,22 @@ int main()
         const auto base = chordAt (48);   // C2 = octava de acordes por defecto
         auto shifted = [] (std::vector<int> v, int d) { for (auto& n : v) n += d; return v; };
         check (base.size() >= 3, "Teclado: C2 toca el I");
-        check (chordAt (72) == shifted (base, 24), "Teclado: C4 toca el I dos octavas arriba");
-        check (chordAt (36) == shifted (base, -12), "Teclado: C1 toca el I una octava abajo");
-        check (chordAt (79) == shifted (chordAt (55), 24), "Teclado: G4 = el V de la octava de acordes, dos octavas arriba");
+        (void) shifted;
+        check (chordAt (72) == std::vector<int> { 72 } && chordAt (36) == std::vector<int> { 36 } && chordAt (61) == std::vector<int> { 61 },
+               "Teclado: fuera de la octava de acordes las notas pasan tal cual");
         // Teclas negras (A menor, octava de acordes C2)
-        check (chordAt (61) == std::vector<int> { 69 }, "Pentatonica: C#3 = A3");
-        check (chordAt (63) == std::vector<int> { 72 } && chordAt (66) == std::vector<int> { 74 }
-               && chordAt (68) == std::vector<int> { 76 } && chordAt (70) == std::vector<int> { 79 }, "Pentatonica menor: A C D E G");
+        check (chordAt (49) == std::vector<int> { 69 }, "Pentatonica: C#2 = A3 (una octava arriba de la de acordes)");
+        check (chordAt (51) == std::vector<int> { 72 } && chordAt (54) == std::vector<int> { 74 }
+               && chordAt (56) == std::vector<int> { 76 } && chordAt (58) == std::vector<int> { 79 }, "Pentatonica menor: A C D E G");
         setParam (p, "scale", chord::Mayor);
-        check (chordAt (63) == std::vector<int> { 71 }, "Pentatonica mayor (A mayor): D# = B");
+        check (chordAt (51) == std::vector<int> { 71 }, "Pentatonica mayor (A mayor): D# = B");
         setParam (p, "scale", chord::Menor);
 
         setParam (p, "blackKeys", 1);   // Bajo del acorde: el ultimo tocado
         chordAt (52);                   // E2 = iii (C mayor en A menor)
-        check (chordAt (37) == std::vector<int> { 36 } && chordAt (39) == std::vector<int> { 40 }
-               && chordAt (42) == std::vector<int> { 43 } && chordAt (44) == std::vector<int> { 47 }
-               && chordAt (46) == std::vector<int> { 48 }, "Bajo: C E G B C del III");
+        check (chordAt (49) == std::vector<int> { 48 } && chordAt (51) == std::vector<int> { 52 }
+               && chordAt (54) == std::vector<int> { 55 } && chordAt (56) == std::vector<int> { 59 }
+               && chordAt (58) == std::vector<int> { 60 }, "Bajo: C E G B C del III");
 
         setParam (p, "blackKeys", 2);   // Acordes prestados
         {
@@ -211,13 +211,13 @@ int main()
                                                  o.erase (std::unique (o.begin(), o.end()), o.end()); return o; };
             check (pcs (chordAt (49)) == std::vector<int> { 2, 5, 10 }, "Prestados en A menor: C# = Bb (bII)");
             check (pcs (chordAt (54)) == std::vector<int> { 4, 8, 11 }, "Prestados en A menor: F# = E (V mayor)");
-            check (chordAt (61) == shifted (chordAt (49), 12), "Prestados: una octava arriba");
+            check (chordAt (61) == std::vector<int> { 61 }, "Prestados: fuera de la octava de acordes la negra pasa tal cual");
         }
 
         setParam (p, "blackKeys", 3);
-        check (chordAt (61) == std::vector<int> { 61 }, "Negras: Pasan tal cual");
+        check (chordAt (49) == std::vector<int> { 49 }, "Negras: Pasan tal cual");
         setParam (p, "blackKeys", 4);
-        check (chordAt (61).empty(), "Negras: Apagadas");
+        check (chordAt (49).empty() && chordAt (61) == std::vector<int> { 61 }, "Negras: Apagadas (solo en la octava de acordes)");
         setParam (p, "blackKeys", 0);
 
         // Sesion vieja con "Otras notas pasan" apagado -> Apagadas
@@ -378,18 +378,13 @@ int main()
         auto expect = vlDown; std::sort (expect.begin(), expect.end());
         check (played == expect, "Progresion tocada = casillero guardado");
 
-        // Grabar tocando una octava abajo: el casillero guarda la octava
-        p.clearProgression();
-        setParam (p, "rhy3", chord::Sostenido);
-        p.setSlot (0, 2);
-        const auto normalBar = midNotes();
+        // Grabar: una nota fuera de la octava de acordes no se graba
         p.clearProgression();
         p.recording = true;
-        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 40, (juce::uint8) 90) },   // E1 = iii una octava abajo
+        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 40, (juce::uint8) 90) },   // E1: fuera de la octava
                        { clock + 3000, juce::MidiMessage::noteOff (1, 40) } }, 8, clock);
         p.recording = false;
-        auto lower = normalBar; for (auto& n : lower) n -= 12;
-        check (p.slotInfo (0).octave == -1 && midNotes() == lower, "Grabar una octava abajo: la progresion la guarda");
+        check (p.slotInfo (0).degree < 0, "Grabar: una nota fuera de la octava de acordes no se graba");
         p.clearProgression();
         setParam (p, "rhy3", chord::Sostenido);
     }
