@@ -261,7 +261,8 @@ int main()
         std::array<std::vector<int>, 7> before;
         for (int d = 0; d < 7; ++d) before[(size_t) d] = voices (d);
 
-        setParam (p, "open", 1.0f); p.syncOpen();
+        for (int d = 1; d <= 7; ++d) setParam (p, ("open" + juce::String (d)).toRawUTF8(), 1.0f);
+        p.syncOpen();
         bool ok = true;
         for (int d = 0; d < 7; ++d)
         {
@@ -284,12 +285,27 @@ int main()
         }
 
         p.setPadOffset (4, 4, p.padOffset (4, 4) + 1);   // otra edicion con Abierto prendido
-        setParam (p, "open", 0.0f); p.syncOpen();
+        for (int d = 1; d <= 7; ++d) setParam (p, ("open" + juce::String (d)).toRawUTF8(), 0.0f);
+        p.syncOpen();
         ok = true;
         for (int d = 0; d < 7; ++d) if (d != 4) ok &= voices (d) == before[(size_t) d];
         check (ok && p.padOffset (0, 0) == 1, "Abierto apagado: todo vuelve como estaba (y la edicion propia queda)");
         check (p.padOffset (4, 4) == 1, "Abierto apagado: lo editado con Abierto prendido se mantiene");
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
+    }
+
+    // 2c2) Abierto y Bajo por pad: solo cambian ese acorde
+    {
+        auto voices = [&p] (int d) { std::vector<int> v; for (auto& n : p.padVoicingNotes (d)) v.push_back (n.note); return v; };
+        const auto i0 = voices (0), iv0 = voices (3);
+        setParam (p, "bass1", 0.0f);
+        check (voices (0).size() == i0.size() - 1 && voices (0).front() > i0.front() && voices (3) == iv0,
+               "Bajo por pad: sin bajo en el i, el iv sigue igual");
+        setParam (p, "bass1", 1.0f);
+        setParam (p, "open4", 1.0f); p.syncOpen();
+        check (voices (0) == i0 && voices (3) != iv0, "Abierto por pad: solo cambia el iv");
+        setParam (p, "open4", 0.0f); p.syncOpen();
+        check (voices (3) == iv0, "Abierto por pad: al apagarlo vuelve");
     }
 
     // 2d) El tecladito ve todo lo que suena: acordes y teclas negras (pentatonica)

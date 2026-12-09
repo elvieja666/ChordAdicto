@@ -657,6 +657,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         combo (degreeId ("chordCol", d), {});
         combo (degreeId ("rhy", d), {});
         combo (degreeId ("place", d), {});
+        static_cast<juce::TextButton*> (toggleButton (degreeId ("open", d), "Abierto").control.get())->setTooltip ("Voicing abierto en este acorde: la segunda nota desde arriba baja una octava (se ve en la grilla de Voicing).");
+        static_cast<juce::TextButton*> (toggleButton (degreeId ("bass", d), "Bajo").control.get())->setTooltip ("Agrega la fundamental una octava abajo de este acorde.");
     }
 
     // Secciones
@@ -691,10 +693,17 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     allColoursLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (allColoursLabel);
 
-    toggle ("open", "Abierto");
-    toggle ("bass", "Bajo");
-    static_cast<juce::ToggleButton*> (controls.at ("bass")->control.get())
-        ->setTooltip ("Agrega la fundamental una octava abajo del acorde.");
+    for (auto* b : { &allOpen, &allBass })
+    {
+        b->setClickingTogglesState (false);
+        b->setColour (juce::TextButton::buttonOnColourId, accent);
+        b->setColour (juce::TextButton::textColourOnId, bg);
+        addAndMakeVisible (*b);
+    }
+    allOpen.setTooltip ("Prende o apaga Abierto en los 7 pads.");
+    allBass.setTooltip ("Prende o apaga el Bajo en los 7 pads.");
+    allOpen.onClick = [this] { setAll ("open", allOn ("open") ? 0 : 1); };
+    allBass.onClick = [this] { setAll ("bass", allOn ("bass") ? 0 : 1); };
     knob ("strum", "Strum");
     if (auto* sl = dynamic_cast<juce::Slider*> (controls.at ("strum")->control.get()))
     {
@@ -761,7 +770,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
                                                 "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
 
-    setSize (W, topH + gap + padH + 3 * padComboH + 12 + gap + sectionH + gap + arpH + margin);
+    setSize (W, topH + gap + padH + 4 * padComboH + 16 + gap + sectionH + gap + arpH + margin);
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
     syncAllCombo (allPlacements, "place");
@@ -818,6 +827,28 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::knob (const juce::String& id, con
     return ref;
 }
 
+ChordAdictoEditor::Labeled& ChordAdictoEditor::toggleButton (const juce::String& id, const juce::String& text)
+{
+    auto l = std::make_unique<Labeled>();
+    auto* b = new juce::TextButton (text);
+    b->setClickingTogglesState (true);
+    b->setColour (juce::TextButton::buttonOnColourId, accent);
+    b->setColour (juce::TextButton::textColourOnId, bg);
+    l->control.reset (b);
+    l->ba = std::make_unique<ButtonAttachment> (proc.apvts, id, *b);
+    addAndMakeVisible (*b);
+    auto& ref = *l;
+    controls[id] = std::move (l);
+    return ref;
+}
+
+bool ChordAdictoEditor::allOn (const char* prefix) const
+{
+    for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
+        if (proc.apvts.getRawParameterValue (degreeId (prefix, d))->load() < 0.5f) return false;
+    return true;
+}
+
 ChordAdictoEditor::Labeled& ChordAdictoEditor::toggle (const juce::String& id, const juce::String& label)
 {
     auto l = std::make_unique<Labeled>();
@@ -858,6 +889,8 @@ void ChordAdictoEditor::syncAllCombo (juce::ComboBox& box, const char* prefix)
 
 void ChordAdictoEditor::timerCallback()
 {
+    if (allOpen.getToggleState() != allOn ("open")) allOpen.setToggleState (allOn ("open"), juce::dontSendNotification);
+    if (allBass.getToggleState() != allOn ("bass")) allBass.setToggleState (allOn ("bass"), juce::dontSendNotification);
     {
         const int d = voicingEditor.degree();
         const auto t = proc.chordNameAt (d) + "  (" + proc.romanFor (d) + ")" + (proc.padVoicingEdited (d) ? juce::String (" *") : juce::String());
@@ -938,7 +971,7 @@ void ChordAdictoEditor::resized()
     area.removeFromTop (gap);
 
     // Pads, con la columna de "color de todos" a la izquierda
-    auto padRow = area.removeFromTop (padH + 3 * padComboH + 12);
+    auto padRow = area.removeFromTop (padH + 4 * padComboH + 16);
     sectionAcorde = padRow.removeFromLeft (leftColW);
     padRow.removeFromLeft (gap);
     {
@@ -948,6 +981,13 @@ void ChordAdictoEditor::resized()
         allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
         allPlacements.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);   // segundo: registro
         allRhythms.setBounds (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);   // tercero: ritmo
+        {
+            auto r4 = juce::Rectangle<int> (c.getX() + 10, rhythmRowY + 2 * (padComboH + 4), c.getWidth() - 20, padComboH);
+            const int half = (r4.getWidth() - 4) / 2;
+            allOpen.setBounds (r4.removeFromLeft (half));
+            r4.removeFromLeft (4);
+            allBass.setBounds (r4);
+        }
         allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
 
         // Strum, en la columna de Acordes (debajo del titulo)
@@ -973,6 +1013,12 @@ void ChordAdictoEditor::resized()
         controls.at (degreeId ("place", d))->control->setBounds (col.removeFromTop (padComboH));
         col.removeFromTop (4);
         controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));
+        col.removeFromTop (4);
+        auto r4 = col.removeFromTop (padComboH);
+        const int half = (r4.getWidth() - 4) / 2;
+        controls.at (degreeId ("open", d))->control->setBounds (r4.removeFromLeft (half));
+        r4.removeFromLeft (4);
+        controls.at (degreeId ("bass", d))->control->setBounds (r4);
     }
 
     area.removeFromTop (gap);
@@ -984,9 +1030,6 @@ void ChordAdictoEditor::resized()
         auto r = sectionVoicing.reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (8);
         auto left = r.removeFromLeft (leftColW - 14);
         voicingChordLabel.setBounds (left.removeFromTop (24));
-        left.removeFromTop (6);
-        controls.at ("open")->control->setBounds (left.removeFromTop (26));
-        controls.at ("bass")->control->setBounds (left.removeFromTop (26));
         r.removeFromLeft (gap);
         voicingEditor.setBounds (r);
     }

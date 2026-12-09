@@ -88,10 +88,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         choice (degreeId ("chordCol", d), "Color " + String (d + 1), colours, chord::Triada);
         choice (degreeId ("rhy", d), "Ritmo " + String (d + 1), rhythms, chord::Sostenido);
         choice (degreeId ("place", d), "Registro " + String (d + 1), placementNames, PlaceNormal);
+        toggle (degreeId ("open", d), "Abierto " + String (d + 1), false);
+        toggle (degreeId ("bass", d), "Bajo " + String (d + 1), true);
     }
 
-    toggle ("open",      "Abierto", false);
-    toggle ("bass",      "Bajo", true);
 
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "strum", 1 }, "Strum",
         NormalisableRange<float> (5.0f, 150.0f, 1.0f), 30.0f, AudioParameterFloatAttributes().withLabel ("ms")
@@ -113,7 +113,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
 ChordAdictoProcessor::~ChordAdictoProcessor()
 {
     cancelPendingUpdate();
-    apvts.removeParameterListener ("open", this);
+    for (int d = 0; d < numDegrees; ++d) apvts.removeParameterListener (degreeId ("open", d), this);
 }
 
 ChordAdictoProcessor::ChordAdictoProcessor()
@@ -121,7 +121,8 @@ ChordAdictoProcessor::ChordAdictoProcessor()
       apvts (*this, nullptr, "ChordAdicto", createLayout())
 {
     for (auto& r : openRole) r.store (-1);
-    apvts.addParameterListener ("open", this);
+    for (int d = 0; d < numDegrees; ++d) apvts.addParameterListener (degreeId ("open", d), this);
+    for (auto& a : openApplied) a.store (false);
     for (auto& v : padVoicing) v.store (neutralVoicing);
     raw.reserve (2048);
 
@@ -146,12 +147,13 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
         s.colour[(size_t) d] = (int) get (degreeId ("chordCol", d));
         s.rhythm[(size_t) d] = (int) get (degreeId ("rhy", d));
         s.placement[(size_t) d] = juce::jlimit (0, numPlacements - 1, (int) get (degreeId ("place", d)));
+        s.bass[(size_t) d] = get (degreeId ("bass", d)) > 0.5f;
     }
     s.homeColour = s.colour[0];
     for (int d = 0; d < numDegrees; ++d) s.noteOctaves[(size_t) d] = padVoicing[(size_t) d].load();
     s.voicing.centre    = 60;   // fijo (C3): la altura se cambia con la octava del teclado y el renglon Registro de cada pad
     s.voicing.open      = false;   // "Abierto" se aplica moviendo notas en el editor de voicing (syncOpen)
-    s.voicing.bass      = get ("bass") > 0.5f;
+    s.voicing.bass      = s.bass[0];   // por acorde: lo pone voiceFor (este queda para los acordes prestados, como el i)
     s.voicing.leading   = chord::LeadOff;   // se define por acorde (renglon Registro)
     s.voicing.fold      = false;
     s.strumMs   = get ("strum");
@@ -194,7 +196,7 @@ int ChordAdictoProcessor::placementOffset (int degree, int role) const
     if (degree < 0 || degree >= numDegrees || role < 0 || role > 6) return 0;
     auto s = readSettings();
     if (! isVoiceLeading (s.placement[(size_t) degree])) return 0;
-    s.voicing.bass = false;
+    s.bass[(size_t) degree] = false;
     s.noteOctaves[(size_t) degree] = neutralVoicing;
     const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
     auto pitchOf = [&] (const std::vector<int>& notes)
@@ -242,7 +244,7 @@ std::vector<ChordAdictoProcessor::VoicedNote> ChordAdictoProcessor::padVoicingNo
     const auto notes = voiceFor (s, degree, prev);
     const auto ch = chord::buildChord (s.key, s.scale, degree, s.colour[(size_t) degree], s.majorV);
     for (size_t i = 0; i < notes.size(); ++i)
-        out.push_back ({ notes[i], (s.voicing.bass && i == 0) ? -1 : chord::roleOfNote (ch, notes[i]) });
+        out.push_back ({ notes[i], (s.bass[(size_t) degree] && i == 0) ? -1 : chord::roleOfNote (ch, notes[i]) });
     return out;
 }
 
@@ -264,27 +266,32 @@ void ChordAdictoProcessor::padVoicingAction (int degree, int action)
 
 void ChordAdictoProcessor::syncOpen()
 {
-    const bool want = apvts.getRawParameterValue ("open")->load() > 0.5f;
-    if (want == openApplied.load()) return;
     for (int d = 0; d < numDegrees; ++d)
     {
+        const bool want = apvts.getRawParameterValue (degreeId ("open", d))->load() > 0.5f;
+        if (want == openApplied[(size_t) d].load()) continue;
         if (want)
         {
             auto notes = padVoicingNotes (d);
             notes.erase (std::remove_if (notes.begin(), notes.end(), [] (const VoicedNote& n) { return n.role < 0; }), notes.end());
-            if (notes.size() < 3) { openRole[(size_t) d] = -1; continue; }
-            const int role = notes[notes.size() - 2].role;   // drop 2: la segunda desde arriba baja una octava
-            if (padOffset (d, role) <= -2) { openRole[(size_t) d] = -1; continue; }
-            setPadOffset (d, role, padOffset (d, role) - 1);
-            openRole[(size_t) d] = role;
+            openRole[(size_t) d] = -1;
+            if (notes.size() >= 3)
+            {
+                const int role = notes[notes.size() - 2].role;   // drop 2: la segunda desde arriba baja una octava
+                if (padOffset (d, role) > -2)
+                {
+                    setPadOffset (d, role, padOffset (d, role) - 1);
+                    openRole[(size_t) d] = role;
+                }
+            }
         }
         else if (const int role = openRole[(size_t) d].load(); role >= 0)
         {
             setPadOffset (d, role, padOffset (d, role) + 1);
             openRole[(size_t) d] = -1;
         }
+        openApplied[(size_t) d] = want;
     }
-    openApplied = want;
 }
 
 bool ChordAdictoProcessor::usesFlats() const
@@ -575,6 +582,7 @@ std::vector<int> ChordAdictoProcessor::voiceFor (const Settings& s, int degree, 
 {
     const int place = s.placement[(size_t) juce::jlimit (0, numDegrees - 1, degree)];
     auto vs = s.voicing;
+    vs.bass = s.bass[(size_t) juce::jlimit (0, numDegrees - 1, degree)];   // Bajo por acorde
     vs.leading = isVoiceLeading (place) ? chord::LeadFixed : chord::LeadOff;
     vs.fold = false;
 
@@ -1166,7 +1174,9 @@ void ChordAdictoProcessor::getStateInformation (juce::MemoryBlock& dest)
     juce::StringArray orl;
     for (auto& r : openRole) orl.add (juce::String (r.load()));
     state.setProperty ("openRoles", orl.joinIntoString (","), nullptr);
-    state.setProperty ("openApplied", openApplied.load(), nullptr);
+    juce::StringArray oa;
+    for (auto& a2 : openApplied) oa.add (a2.load() ? "1" : "0");
+    state.setProperty ("openApplied", oa.joinIntoString (","), nullptr);
     state.setProperty ("arpLanes", juce::String (chord::arp::lanesToString (getArpLanes())), nullptr);
     state.setProperty ("arpPreset", arpPresetName, nullptr);
     state.setProperty ("rhythmVersion", 2, nullptr);   // 2 = sin Stab (Sostenido, Strum, Arpegio)
@@ -1188,7 +1198,8 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
             const auto orl = juce::StringArray::fromTokens (state.getProperty ("openRoles").toString(), ",", "");
             for (int d = 0; d < numDegrees; ++d)
                 openRole[(size_t) d] = d < orl.size() ? orl[d].getIntValue() : -1;
-            openApplied = (bool) state.getProperty ("openApplied", false);
+            const auto oa = juce::StringArray::fromTokens (state.getProperty ("openApplied").toString(), ",", "");
+            for (int d = 0; d < numDegrees; ++d) openApplied[(size_t) d] = d < oa.size() && oa[d] == "1";
         }
         if (state.hasProperty ("arpLanes"))
             loadLanes (chord::arp::lanesFromString (state.getProperty ("arpLanes").toString().toStdString()));

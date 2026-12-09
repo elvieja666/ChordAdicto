@@ -66,7 +66,7 @@ public:
     std::vector<VoicedNote> padVoicingNotes (int degree) const;
     enum VoicingAction { InvertUp = 0, InvertDown, OpenDrop2, ResetVoicing };
     void padVoicingAction (int degree, int action);
-    // "Abierto": baja una octava la segunda nota desde arriba en los 7 pads (se ve en la grilla del editor);
+    // "Abierto" (por pad): baja una octava la segunda nota desde arriba (se ve en la grilla del editor);
     // al apagarlo, esa nota vuelve a su lugar sin tocar el resto de lo editado
     void syncOpen();
     bool usesFlats() const;   // la tonalidad se escribe con bemoles
@@ -79,7 +79,7 @@ public:
     }
 private:
     std::array<std::atomic<int>, 7> openRole;   // que nota bajo "Abierto" en cada pad (-1 ninguna)
-    std::atomic<bool> openApplied { false };
+    std::array<std::atomic<bool>, 7> openApplied;   // en que pads esta aplicado "Abierto"
     void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
     void handleAsyncUpdate() override { syncOpen(); }
 public:
@@ -125,6 +125,7 @@ private:
         int blackKeys = 0;   // Pentatonica, Bajo del acorde, Acordes prestados, Pasan tal cual, Apagadas
         std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal o Voice leading
         int homeColour = 0;   // color del i (referencia del voice leading)
+        std::array<bool, numDegrees> bass {};   // Bajo por acorde
         std::array<int, numDegrees> noteOctaves {};   // octava de cada nota del acorde por pad (empaquetado)
         chord::VoicingSettings voicing;
         double strumMs = 30.0;

@@ -105,6 +105,7 @@ private:
     Labeled& combo  (const juce::String& id, const juce::String& label);
     Labeled& knob   (const juce::String& id, const juce::String& label);
     Labeled& toggle (const juce::String& id, const juce::String& label);
+    Labeled& toggleButton (const juce::String& id, const juce::String& text);   // boton que queda prendido
     void timerCallback() override;
 
     ChordAdictoProcessor& proc;
@@ -121,6 +122,8 @@ private:
     void saveArpPresetAs (const juce::String& name);
     void updateArpPresetButton();
     juce::ComboBox allColours, allRhythms, allPlacements;   // cambian el color / el ritmo de todos los pads
+    juce::TextButton allOpen { "Abierto" }, allBass { "Bajo" };   // prenden o apagan en los 7 pads
+    bool allOn (const char* prefix) const;
     juce::Label allColoursLabel;
     juce::Label arpChordLabel;
     juce::Label voicingChordLabel;   // acorde del pad que se esta editando   // de que acorde se muestran las notas del arp
