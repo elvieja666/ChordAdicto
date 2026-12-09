@@ -17,7 +17,7 @@ namespace
     constexpr int W = 960, margin = 16, gap = 10;
     constexpr int topH = 56, padH = 138, padComboH = 24;
     constexpr int leftColW = 130;
-    constexpr int sectionH = 124, arpH = 84 + 146, progH = 132;
+    constexpr int sectionH = 124, arpH = 84 + 146;
 
     juce::Colour rhythmColour (int r)
     {
@@ -583,141 +583,10 @@ void VoicingEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
 }
 
 // ============================================================================
-//  ProgressionStrip
-// ============================================================================
-ProgressionStrip::ProgressionStrip (ChordAdictoProcessor& p) : proc (p) {}
-
-juce::File ProgressionStrip::makeExportFile()
-{
-    return juce::File::getSpecialLocation (juce::File::tempDirectory)
-               .getChildFile ("ChordAdicto")
-               .getChildFile ("ChordAdicto_" + juce::Time::getCurrentTime().formatted ("%H%M%S") + ".mid");
-}
-
-juce::Rectangle<float> ProgressionStrip::slotArea() const
-{
-    return getLocalBounds().toFloat().reduced (10.0f, 10.0f).withTrimmedBottom (16.0f);
-}
-
-int ProgressionStrip::slotAt (juce::Point<float> p) const
-{
-    const auto a = slotArea();
-    if (! a.contains (p)) return -1;
-    const int len = proc.progressionLength();
-    return juce::jlimit (0, len - 1, (int) ((p.x - a.getX()) / a.getWidth() * (float) len));
-}
-
-void ProgressionStrip::paint (juce::Graphics& g)
-{
-    auto bounds = getLocalBounds().toFloat();
-    g.setColour (panel);
-    g.fillRoundedRectangle (bounds, 8.0f);
-
-    const int len = proc.progressionLength();
-    const auto area = slotArea();
-    const float w = area.getWidth() / (float) len;
-    const int cursorIdx = proc.cursorSlot.load();
-    const int playing = proc.playingSlot.load();
-    const bool rec = proc.recording.load();
-
-    for (int i = 0; i < len; ++i)
-    {
-        auto r = juce::Rectangle<float> (area.getX() + w * (float) i, area.getY(), w, area.getHeight()).reduced (3.0f);
-        const auto si = proc.slotInfo (i);
-        const int deg = si.degree;
-
-        const bool isPlaying = i == playing;
-        g.setColour (isPlaying ? accent.withAlpha (0.30f) : panel2);
-        g.fillRoundedRectangle (r, 6.0f);
-
-        if (deg >= 0)
-        {
-            const auto rc = rhythmColour (si.rhythm);
-            g.setColour (rc.withAlpha (0.9f));
-            g.fillRoundedRectangle (r.withHeight (4.0f), 2.0f);
-
-            auto inner = r.reduced (4.0f);
-            auto details = inner.removeFromBottom (14.0f);
-            auto roman = inner.removeFromBottom (13.0f);
-            g.setColour (text);
-            g.setFont (juce::FontOptions (r.getWidth() < 90.0f ? 15.0f : 19.0f, juce::Font::bold));
-            g.drawFittedText (proc.slotChordName (i), inner.withTrimmedTop (8.0f).toNearestInt(), juce::Justification::centred, 1);
-            g.setColour (dim);
-            g.setFont (juce::FontOptions (11.0f));
-            g.drawText (proc.romanFor (deg), roman, juce::Justification::centred);
-            g.setColour (rc.interpolatedWith (text, 0.35f));
-            g.setFont (juce::FontOptions (r.getWidth() < 110.0f ? 9.0f : 10.5f));
-            g.drawFittedText (proc.slotDetails (i), details.toNearestInt(), juce::Justification::centred, 1, 0.8f);
-        }
-        else
-        {
-            g.setColour (dim.withAlpha (0.6f));
-            g.setFont (juce::FontOptions (18.0f));
-            g.drawText ("-", r, juce::Justification::centred);
-        }
-
-        g.setColour (dim);
-        g.setFont (juce::FontOptions (10.0f));
-        g.drawText (juce::String (i + 1), r.reduced (5.0f, 6.0f), juce::Justification::topLeft);
-
-        if (i == cursorIdx)
-        {
-            g.setColour (rec ? red : text.withAlpha (0.7f));
-            g.drawRoundedRectangle (r, 6.0f, rec ? 2.2f : 1.4f);
-        }
-    }
-
-    g.setColour (hover ? text : dim);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText (juce::CharPointer_UTF8 ("Arrastr\xc3\xa1 la progresi\xc3\xb3n a tu pista  \xc2\xb7  click derecho vac\xc3\xad" "a un casillero"),
-                bounds.reduced (14.0f, 4.0f).removeFromBottom (16.0f), juce::Justification::centredRight);
-
-    g.setColour (hover ? accent : accent.withAlpha (0.3f));
-    const float dash[] = { 5.0f, 4.0f };
-    juce::Path outline, dashed;
-    outline.addRoundedRectangle (bounds.reduced (1.0f), 8.0f);
-    juce::PathStrokeType (hover ? 1.6f : 1.1f).createDashedStroke (dashed, outline, dash, 2);
-    g.fillPath (dashed);
-}
-
-void ProgressionStrip::mouseDrag (const juce::MouseEvent& e)
-{
-    if (dragging || e.getDistanceFromDragStart() < 6)
-        return;
-
-    const auto file = makeExportFile();
-    if (! proc.exportMidi (file))
-        return;
-
-    dragging = true;
-    juce::DragAndDropContainer::performExternalDragDropOfFiles (juce::StringArray (file.getFullPathName()), false, this,
-        [safe = juce::Component::SafePointer<ProgressionStrip> (this)]
-        {
-            if (safe != nullptr) safe->dragging = false;
-        });
-}
-
-void ProgressionStrip::mouseUp (const juce::MouseEvent& e)
-{
-    if (dragging || e.getDistanceFromDragStart() >= 6) { dragging = false; return; }
-
-    const int i = slotAt (e.position);
-    if (i < 0) return;
-
-    if (e.mods.isPopupMenu())
-        proc.setSlot (i, -1);
-    else
-        proc.cursorSlot = i;
-
-    ++proc.progressionVersion;
-    repaint();
-}
-
-// ============================================================================
 //  Editor
 // ============================================================================
 ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
-    : AudioProcessorEditor (&p), proc (p), strip (p)
+    : AudioProcessorEditor (&p), proc (p)
 {
     lnf.setColour (juce::Slider::textBoxTextColourId,      text);
     lnf.setColour (juce::Slider::textBoxOutlineColourId,   juce::Colours::transparentBlack);
@@ -852,10 +721,6 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     addAndMakeVisible (arpPresetBtn);
     updateArpPresetButton();
 
-    // Progresion
-    combo ("progLen", "Largo");
-    toggle ("progPlay", "Tocar con el proyecto");
-    addAndMakeVisible (strip);
     addAndMakeVisible (arpGrid);
     addAndMakeVisible (voicingEditor);
     voicingChordLabel.setFont (juce::FontOptions (15.0f, juce::Font::bold));
@@ -870,37 +735,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
                                                 "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
 
-    recordBtn.setClickingTogglesState (true);
-    recordBtn.setColour (juce::TextButton::buttonOnColourId, red);
-    recordBtn.setToggleState (proc.recording.load(), juce::dontSendNotification);
-    recordBtn.setTooltip ("Cada acorde que toques se escribe en el casillero marcado y avanza al siguiente");
-    recordBtn.onClick = [this] { proc.recording = recordBtn.getToggleState(); strip.repaint(); };
-
-    clearBtn.onClick = [this] { proc.clearProgression(); strip.repaint(); };
-
-    saveBtn.onClick = [this]
-    {
-        chooser = std::make_unique<juce::FileChooser> ("Guardar MIDI",
-                     juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("ChordAdicto.mid"), "*.mid");
-        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                                  | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this] (const juce::FileChooser& fc)
-                              {
-                                  const auto f = fc.getResult();
-                                  if (f != juce::File()) proc.exportMidi (f.withFileExtension (".mid"));
-                              });
-    };
-
-    for (auto* b : { &recordBtn, &clearBtn, &saveBtn })
-        addAndMakeVisible (*b);
-
-    hint.setText (juce::CharPointer_UTF8 ("Grabar: toc\xc3\xa1 acordes y se van escribiendo en la progresi\xc3\xb3n. "
-                                          "Click en un casillero para elegir d\xc3\xb3nde escribir."),
-                  juce::dontSendNotification);
-    hint.setFont (juce::FontOptions (12.0f));
-    addAndMakeVisible (hint);
-
-    setSize (W, topH + gap + padH + 3 * padComboH + 12 + gap + sectionH + gap + arpH + gap + progH + margin);
+    setSize (W, topH + gap + padH + 3 * padComboH + 12 + gap + sectionH + gap + arpH + margin);
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
     syncAllCombo (allPlacements, "place");
@@ -1019,9 +854,6 @@ void ChordAdictoEditor::timerCallback()
 
     for (auto& p : pads) p->repaint();
     arpGrid.repaint();
-    strip.repaint();
-    if (recordBtn.getToggleState() != proc.recording.load())
-        recordBtn.setToggleState (proc.recording.load(), juce::dontSendNotification);
 }
 
 void ChordAdictoEditor::paint (juce::Graphics& g)
@@ -1049,11 +881,6 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
     section (sectionVoicing, "VOICING", accent);
     section (sectionArp,     "ARPEGIO", violet);
 
-
-    g.setColour (warm);
-    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    g.drawText (juce::CharPointer_UTF8 ("PROGRESI\xc3\x93N"), sectionProg.getX(), sectionProg.getY(), 120, 28,
-                juce::Justification::centredLeft);
 }
 
 void ChordAdictoEditor::resized()
@@ -1159,25 +986,6 @@ void ChordAdictoEditor::resized()
         arpChordLabel.setBounds (arpRow.withTrimmedTop (18).withTrimmedBottom (2));
     }
 
-    area.removeFromTop (gap);
-
-    // Progresion
-    sectionProg = area.removeFromTop (progH);
-    auto prog = sectionProg;
-    auto header = prog.removeFromTop (28);
-    header.removeFromLeft (110);
-    controls.at ("progLen")->control->setBounds (header.removeFromLeft (120).reduced (0, 2));
-    header.removeFromLeft (gap);
-    recordBtn.setBounds (header.removeFromLeft (80).reduced (0, 2));
-    header.removeFromLeft (gap);
-    controls.at ("progPlay")->control->setBounds (header.removeFromLeft (190));
-    saveBtn.setBounds (header.removeFromRight (110).reduced (0, 2));
-    header.removeFromRight (gap);
-    clearBtn.setBounds (header.removeFromRight (80).reduced (0, 2));
-
-    prog.removeFromTop (6);
-    hint.setBounds (prog.removeFromBottom (20));
-    strip.setBounds (prog);
 }
 
 // ---- Presets del arp ------------------------------------------------------------

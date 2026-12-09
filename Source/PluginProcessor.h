@@ -11,7 +11,6 @@ class ChordAdictoProcessor : public juce::AudioProcessor,
 {
 public:
     static constexpr int numDegrees = 7;
-    static constexpr int maxSlots   = 8;
     static constexpr int maxNotes   = 8;
 
     ChordAdictoProcessor();
@@ -51,19 +50,11 @@ public:
     int  colourFor (int degree) const;
     int  rhythmFor (int degree) const;
     int  triggerBaseNote() const;
-    int  progressionLength() const;
 
     // Pads de la interfaz (se escuchan por el instrumento de la pista)
     void uiPress (int degree);
     void uiRelease (int degree);
 
-    // Progresion: un acorde por compas, -1 = vacio
-    std::array<std::atomic<int>, maxSlots> slots;
-    // Cada casillero guarda tambien como estaba el pad al grabarlo (color | ritmo<<4 | registro<<8; -1 = el del pad)
-    std::array<std::atomic<int>, maxSlots> slotStyle;
-    struct SlotInfo { int degree = -1, colour = 0, rhythm = 0, placement = 0, voicing = 0, octave = 0; };
-    std::array<std::atomic<int>, maxSlots> slotVoicing;   // octava de cada nota del acorde al grabarlo
-    std::array<std::atomic<int>, maxSlots> slotOctave;    // octava del teclado en la que lo tocaste
 
     // Voicing por pad: octava (-2..+2) de cada nota del acorde, por funcion (0 Fund, 1 9na, 2 3ra, 3 11na, 4 5ta, 6 7ma)
     int  padOffset (int degree, int role) const;
@@ -85,19 +76,10 @@ private:
     void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
     void handleAsyncUpdate() override { syncOpen(); }
 public:
-    SlotInfo slotInfo (int slot) const;
-    void setSlot (int slot, int degree);           // con el color, ritmo y registro actuales de ese pad
-    juce::String slotChordName (int slot) const;
-    juce::String slotDetails (int slot) const;     // "Triada · Arpegio · Voice leading"
-    std::atomic<int>  cursorSlot { 0 };      // casillero donde se escribe el proximo acorde
-    std::atomic<bool> recording  { false };  // "Grabar": cada acorde que tocas se escribe en la progresion
-    void clearProgression();
-    bool exportMidi (const juce::File&) const;
     bool exportChordMidi (int degree, const juce::File&) const;   // un compas de ese acorde, para arrastrar el pad
 
     // Estado para pintar
     std::atomic<uint32_t> activeDegreeMask { 0 };
-    std::atomic<int>      playingSlot { -1 };
 
     // Arpegiador por pasos (hasta 32). La interfaz edita la grilla; el audio la lee.
     std::atomic<int>       arpDegree { 0 };        // ultimo acorde tocado en arpegio (por defecto, la tonica)
@@ -114,7 +96,6 @@ public:
     void arpApply (int function);                  // duplicar, espejo, rotar, ...
     int  colourOf (int degree) const { return colourFor (degree); }
     juce::String chordNameAt (int degree) const { return chordNameFor (degree); }
-    std::atomic<int>      progressionVersion { 0 };   // cambia cuando se escribe un casillero
 
     // Presets del arp (archivos en la carpeta del usuario): grilla, pasos, velocidad y octavas
     static juce::File arpPresetFolder();
@@ -140,16 +121,12 @@ private:
         chord::VoicingSettings voicing;
         double strumMs = 30.0;
         bool strumDown = false;
-        int progLen = 4;
-        bool progPlay = false;
         chord::arp::Settings arp;
         double arpStepBeats = 0.25;
         int arpSteps = 16, arpOctaves = 1;
         bool arpLatch = false;
     };
     Settings readSettings() const;
-    SlotInfo slotInfoWith (const Settings&, int slot) const;
-    static Settings withSlot (Settings, const SlotInfo&);   // los ajustes del pad reemplazados por los del casillero
     void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev, int transpose = 0) const;
     std::array<std::atomic<int>, numDegrees> padVoicing;
     std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;   // voicing segun el renglon Registro del pad
@@ -200,7 +177,7 @@ private:
     static constexpr double arpReleaseGrace = 0.5;   // negras que el arp sigue despues de soltar la tecla
     static constexpr double jumpTolerance = 0.05;    // negras: retroceso minimo para contarlo como salto
 
-    enum { idUiBase = 100000, idProgression = 200000 };
+    enum { idUiBase = 100000 };
 
     void pressChord (int id, int channel, int degree, int velocity, int pos, const Settings&, BlockTiming&, bool fromUser,
                      int transpose = 0);
@@ -228,7 +205,6 @@ private:
     juce::int64 sampleCounter = 0;
     double freePpq = 0.0, sampleRateHz = 44100.0;
     std::atomic<double> lastBpm { 120.0 };
-    juce::int64 progressionBar = -1;
 
     // Pads de la interfaz -> hilo de audio
     juce::AbstractFifo uiFifo { 64 };

@@ -77,27 +77,6 @@ private:
     void setAt (juce::Point<float>);
 };
 
-// Franja de la progresion: un casillero por compas. Click = elegir casillero,
-// click derecho = vaciarlo, arrastrar = llevar el MIDI a la pista.
-class ProgressionStrip : public juce::Component
-{
-public:
-    explicit ProgressionStrip (ChordAdictoProcessor&);
-    void paint (juce::Graphics&) override;
-    void mouseEnter (const juce::MouseEvent&) override { hover = true;  repaint(); }
-    void mouseExit  (const juce::MouseEvent&) override { hover = false; repaint(); }
-    void mouseDrag  (const juce::MouseEvent&) override;
-    void mouseUp    (const juce::MouseEvent&) override;
-
-    static juce::File makeExportFile();
-
-private:
-    ChordAdictoProcessor& proc;
-    bool hover = false, dragging = false;
-    juce::Rectangle<float> slotArea() const;
-    int slotAt (juce::Point<float>) const;
-};
-
 // ============================================================================
 class ChordAdictoEditor : public juce::AudioProcessorEditor,
                           private juce::Timer
@@ -133,7 +112,6 @@ private:
 
     std::map<juce::String, std::unique_ptr<Labeled>> controls;
     std::vector<std::unique_ptr<ChordPad>> pads;
-    ProgressionStrip strip;
     ArpStepGrid arpGrid { proc };
     VoicingEditor voicingEditor { proc };
 
@@ -149,12 +127,10 @@ private:
     void setAll (const char* prefix, int value);
     void syncAllCombo (juce::ComboBox&, const char* prefix);
 
-    juce::TextButton recordBtn { "Grabar" }, clearBtn { "Limpiar" }, saveBtn { "Guardar .mid" };
-    juce::Label hint;
     juce::TooltipWindow tooltips { this, 600 };
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> sectionAcorde, sectionVoicing, sectionRitmo, sectionArp, sectionProg;
+    juce::Rectangle<int> sectionAcorde, sectionVoicing, sectionArp;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordAdictoEditor)
 };

@@ -307,46 +307,6 @@ int main()
         check (countOns (out) == 2 && countOffs (out) == 2, "Strum cortado: 2 on, 2 off");
     }
 
-    // 7) Grabar + progresion tocada con el proyecto
-    {
-        setParam (p, "rhy1", chord::Sostenido);
-        p.clearProgression();
-        p.recording = true;
-        // Am, F, C, G  -> teclas C2, A2, E2, B2? no: grados i, VI, III, VII -> C, A, E, B de la octava C2
-        std::vector<Ev> in;
-        const int keys[] = { 48, 57, 52, 59 };
-        for (int i = 0; i < 4; ++i)
-        {
-            in.push_back ({ clock + 1000 + i * 4000, juce::MidiMessage::noteOn (1, keys[i], (juce::uint8) 100) });
-            in.push_back ({ clock + 3000 + i * 4000, juce::MidiMessage::noteOff (1, keys[i]) });
-        }
-        run (p, &ph, in, 40, clock);
-        p.recording = false;
-        juce::String names;
-        for (int i = 0; i < 4; ++i) names << p.chordNameFor (p.slots[(size_t) i].load()) << " ";
-        std::printf ("      progresion: %s\n", names.toRawUTF8());
-        check (names == "Am F C G ", "Grabar escribe Am F C G");
-
-        setParam (p, "progPlay", 1.0f);
-        ph.playing = true; ph.ppq = 0.0;
-        auto out = run (p, &ph, {}, 750, clock);   // 8 s = 16 negras = 4 compases
-        ph.playing = false;
-        auto tail = run (p, &ph, {}, 2, clock);
-        out.insert (out.end(), tail.begin(), tail.end());
-        check (countOns (out) == 16, "Progresion: 4 acordes x 4 notas");
-        check (countOns (out) == countOffs (out), "Progresion: sin notas colgadas al parar");
-        setParam (p, "progPlay", 0.0f);
-
-        const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chordadicto_test.mid");
-        check (p.exportMidi (f), "Exporta .mid");
-        juce::MidiFile mf;
-        juce::FileInputStream fin (f);
-        check (mf.readFrom (fin) && mf.getNumTracks() == 1, "El .mid se puede leer");
-        int ons = 0;
-        for (auto* e : *mf.getTrack (0)) ons += e->message.isNoteOn();
-        check (ons == 16, ".mid: 16 notas");
-    }
-
     // 8) Pad de la interfaz
     {
         p.uiPress (3);
@@ -355,77 +315,6 @@ int main()
         auto out2 = run (p, &ph, {}, 2, clock);
         std::printf ("      pad: %d on, %d off, %d off2\n", countOns (out), countOffs (out), countOffs (out2));
         check (countOns (out) == 4 && countOffs (out2) == 4, "Pad de la interfaz suena y se apaga");
-    }
-
-    // 9) Estado: se guarda y se recupera la progresion
-    {
-        juce::MemoryBlock mb;
-        p.getStateInformation (mb);
-        ChordAdictoProcessor q;
-        q.setStateInformation (mb.getData(), (int) mb.getSize());
-        bool same = true;
-        for (int i = 0; i < 8; ++i) same &= q.slots[(size_t) i].load() == p.slots[(size_t) i].load();
-        check (same, "Estado: la progresion se recupera");
-    }
-
-    // 9b) Cada casillero guarda su color, ritmo y registro
-    {
-        auto midNotes = [&p] ()
-        {
-            const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chordadicto_slot.mid");
-            std::vector<int> v;
-            if (! p.exportMidi (f)) return v;
-            juce::MidiFile mf; juce::FileInputStream fin (f); mf.readFrom (fin);
-            for (auto* e : *mf.getTrack (0)) if (e->message.isNoteOn()) v.push_back (e->message.getNoteNumber());
-            return v;
-        };
-        p.clearProgression();
-        setParam (p, "rhy3", chord::Sostenido);
-        setParam (p, "chordCol3", chord::Septima);
-        setParam (p, "place3", 1);          // Voice leading
-        p.setPadOffset (2, 6, -1);          // la 7ma una octava abajo
-        p.setSlot (0, 2);
-        const auto vlDown = midNotes();
-        const auto name = p.slotChordName (0);
-        std::printf ("      casillero: %s  [%s]\n", name.toRawUTF8(), p.slotDetails (0).toRawUTF8());
-
-        // cambiar el pad despues de grabar no cambia el casillero (ni su voicing)
-        setParam (p, "place3", 0); setParam (p, "chordCol3", chord::Triada); setParam (p, "rhy3", chord::Arpegio);
-        p.resetPadVoicing (2);
-        check (midNotes() == vlDown, "El casillero conserva su info aunque cambies el pad");
-        check (p.slotChordName (0) == name, "El casillero conserva su color (nombre)");
-        const auto si = p.slotInfo (0);
-        check (si.colour == chord::Septima && si.rhythm == chord::Sostenido && si.placement == 1, "slotInfo guarda color, ritmo y registro");
-
-        // estado
-        juce::MemoryBlock mb; p.getStateInformation (mb);
-        ChordAdictoProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
-        const auto qi = q.slotInfo (0);
-        check (qi.degree == 2 && qi.colour == chord::Septima && qi.placement == 1 && qi.voicing == si.voicing,
-               "Estado: la info del casillero (y su voicing) se recupera");
-
-        // tocado con el proyecto: suenan las mismas notas que en el .mid
-        setParam (p, "progLen", 0.0f);
-        setParam (p, "progPlay", 1.0f);
-        ph.playing = true; ph.ppq = 0.0;
-        auto out = run (p, &ph, {}, 150, clock);
-        ph.playing = false; run (p, &ph, {}, 2, clock);
-        setParam (p, "progPlay", 0.0f);
-        std::vector<int> played;
-        for (auto& e : out) if (e.m.isNoteOn()) played.push_back (e.m.getNoteNumber());
-        std::sort (played.begin(), played.end());
-        auto expect = vlDown; std::sort (expect.begin(), expect.end());
-        check (played == expect, "Progresion tocada = casillero guardado");
-
-        // Grabar: una nota fuera de la octava de acordes no se graba
-        p.clearProgression();
-        p.recording = true;
-        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 40, (juce::uint8) 90) },   // E1: fuera de la octava
-                       { clock + 3000, juce::MidiMessage::noteOff (1, 40) } }, 8, clock);
-        p.recording = false;
-        check (p.slotInfo (0).degree < 0, "Grabar: una nota fuera de la octava de acordes no se graba");
-        p.clearProgression();
-        setParam (p, "rhy3", chord::Sostenido);
     }
 
     // 9c) Sesion vieja (con Stab): Stab -> Sostenido, Arpegio sigue siendo Arpegio
@@ -623,15 +512,15 @@ int main()
         p.arpApply (arp::FnDuplicate);
         check (p.arpLength() == 8, "Funcion Duplicar: 4 -> 8 pasos");
 
-        // Exporta la progresion con el arpegio: Arriba = 16 notas por compas
+        // Arrastrar un pad en Arpegio: Arriba = 16 notas en el compas
         setPattern (p, arriba);
-        for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Arpegio);
+        setParam (p, "rhy1", chord::Arpegio);
         const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chordadicto_arp.mid");
-        p.exportMidi (f);
+        p.exportChordMidi (0, f);
         juce::MidiFile mf; juce::FileInputStream fin (f); mf.readFrom (fin);
         int ons = 0; for (auto* e : *mf.getTrack (0)) ons += e->message.isNoteOn();
-        check (ons == 64, ".mid con arpegio: 64 notas");
-        for (int d = 1; d <= 7; ++d) setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), chord::Sostenido);
+        check (ons == 16, "Pad arrastrado con arpegio: 16 notas");
+        setParam (p, "rhy1", chord::Sostenido);
 
         // Estado: los pasos y el largo se guardan
         p.setArpStep (2, { true, 2, -2, arp::lenLegato });
@@ -752,37 +641,7 @@ int main()
                    (jitter < 1.0e-4 ? "Transporte con variaciones chicas: el arp no se corta" : "Transporte con variaciones grandes: el arp no se corta"));
         }
 
-        // Progresion con variaciones: cada compas aprieta su acorde una sola vez
-        p.clearProgression();
-        setParam (p, "rhy1", chord::Sostenido);
-        const int degs[] = { 0, 3, 5, 4 };
-        for (int i = 0; i < 4; ++i) p.setSlot (i, degs[i]);
-        setParam (p, "progLen", 0.0f);
-        setParam (p, "progPlay", 1.0f);
-        {
-            ph.playing = true;
-            juce::Random rnd (3);
-            const auto base = clock;
-            std::vector<Ev> all;
-            for (int b = 0; b < 760; ++b)
-            {
-                ph.ppq = (double) (clock - base) / 24000.0 + (rnd.nextDouble() * 2.0 - 1.0) * 1.0e-3;
-                auto out = run (p, &ph, {}, 1, clock);
-                all.insert (all.end(), out.begin(), out.end());
-            }
-            ph.playing = false;
-            setParam (p, "progPlay", 0.0f);
-            auto tail = run (p, &ph, {}, 4, clock);
-            all.insert (all.end(), tail.begin(), tail.end());
-            // agrupa los note on por momento: tiene que haber exactamente 4 ataques de acorde (uno por compas)
-            std::vector<juce::int64> attacks;
-            for (auto& e : all)
-                if (e.m.isNoteOn() && e.t - base < 4 * 96000 - 1000 && (attacks.empty() || e.t - attacks.back() > 2000))
-                    attacks.push_back (e.t);
-            check (attacks.size() == 4 && countOns (all) == countOffs (all), "Progresion con variaciones: un acorde por compas, sin repetir");
-        }
         setParam (p, "rhy1", chord::Arpegio);
-        p.clearProgression();
     }
 
     // 11e) Soltar: parado se corta en el mismo bloque (el DAW puede no pedir mas bloques); andando, media negra mas

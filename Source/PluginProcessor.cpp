@@ -6,7 +6,6 @@ namespace
     // Renglon "Registro" de cada pad
     enum Placement { PlaceNormal = 0, PlaceVoiceLeading, numPlacements };
     const juce::StringArray placementNames { "Normal", "Voice leading" };
-    const juce::StringArray placementShort { "Normal", "VL" };
     bool isVoiceLeading (int p) { return p == PlaceVoiceLeading; }
 
     // Octava de cada funcion del acorde (-2..+2), 3 bits por funcion
@@ -24,7 +23,6 @@ namespace
     }
     const int neutralVoicing = packVoicing ({});
 
-    int packStyle (int colour, int rhythm, int place) { return (colour & 15) | ((rhythm & 15) << 4) | ((place & 15) << 8); }
 
     const juce::StringArray keyNames { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     const juce::StringArray triggerOctaves { "C1", "C2", "C3", "C4" };   // como en Logic: C3 = 60
@@ -109,8 +107,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     choice ("arpReg",     "Arp registro", namesOf (3, chord::arp::registerName), 1);
     toggle ("arpLatch",   "Arp latch", false);
 
-    choice ("progLen", "Largo", { "4 compases", "8 compases" }, 0);
-    toggle ("progPlay", "Tocar progresion", false);
     return l;
 }
 
@@ -126,10 +122,6 @@ ChordAdictoProcessor::ChordAdictoProcessor()
 {
     for (auto& r : openRole) r.store (-1);
     apvts.addParameterListener ("open", this);
-    for (auto& s : slots) s.store (-1);
-    for (auto& s : slotStyle) s.store (-1);
-    for (auto& s : slotVoicing) s.store (neutralVoicing);
-    for (auto& s : slotOctave) s.store (0);
     for (auto& v : padVoicing) v.store (neutralVoicing);
     raw.reserve (2048);
 
@@ -163,8 +155,6 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.voicing.fold      = false;
     s.strumMs   = get ("strum");
     s.strumDown = get ("strumDir") > 0.5f;
-    s.progLen   = get ("progLen") > 0.5f ? 8 : 4;
-    s.progPlay  = get ("progPlay") > 0.5f;
 
     s.arp.reg         = (int) get ("arpReg");
     s.arp.commonTones = false;   // se define por acorde (renglon Registro)
@@ -187,77 +177,6 @@ juce::String ChordAdictoProcessor::romanFor (int degree) const
 {
     const auto s = readSettings();
     return juce::String::fromUTF8 (chord::romanNumeral (s.key, s.scale, degree, s.majorV).c_str());
-}
-
-ChordAdictoProcessor::SlotInfo ChordAdictoProcessor::slotInfoWith (const Settings& s, int slot) const
-{
-    SlotInfo si;
-    if (slot < 0 || slot >= maxSlots) return si;
-    si.degree = slots[(size_t) slot].load();
-    if (si.degree < 0 || si.degree >= numDegrees) { si.degree = -1; return si; }
-    const int st = slotStyle[(size_t) slot].load();
-    if (st < 0)   // casillero viejo (sin info guardada): usa el pad
-    {
-        si.colour    = s.colour[(size_t) si.degree];
-        si.rhythm    = s.rhythm[(size_t) si.degree];
-        si.placement = s.placement[(size_t) si.degree];
-        si.voicing   = s.noteOctaves[(size_t) si.degree];
-    }
-    else
-    {
-        si.colour    = juce::jlimit (0, chord::numColours - 1, st & 15);
-        si.rhythm    = juce::jlimit (0, chord::numRhythms - 1, (st >> 4) & 15);
-        si.placement = juce::jlimit (0, numPlacements - 1, (st >> 8) & 15);
-        si.voicing   = slotVoicing[(size_t) slot].load();
-    }
-    si.octave = slotOctave[(size_t) slot].load();
-    return si;
-}
-
-ChordAdictoProcessor::SlotInfo ChordAdictoProcessor::slotInfo (int slot) const { return slotInfoWith (readSettings(), slot); }
-
-ChordAdictoProcessor::Settings ChordAdictoProcessor::withSlot (Settings s, const SlotInfo& si)
-{
-    if (si.degree >= 0)
-    {
-        s.colour[(size_t) si.degree]    = si.colour;
-        s.rhythm[(size_t) si.degree]    = si.rhythm;
-        s.placement[(size_t) si.degree] = si.placement;
-        s.noteOctaves[(size_t) si.degree] = si.voicing;
-    }
-    return s;
-}
-
-void ChordAdictoProcessor::setSlot (int slot, int degree)
-{
-    if (slot < 0 || slot >= maxSlots) return;
-    if (degree < 0 || degree >= numDegrees) { slots[(size_t) slot] = -1; slotStyle[(size_t) slot] = -1; ++progressionVersion; return; }
-    const auto s = readSettings();
-    slotStyle[(size_t) slot] = packStyle (s.colour[(size_t) degree], s.rhythm[(size_t) degree], s.placement[(size_t) degree]);
-    slotVoicing[(size_t) slot] = s.noteOctaves[(size_t) degree];
-    slotOctave[(size_t) slot] = 0;
-    slots[(size_t) slot] = degree;
-    ++progressionVersion;
-}
-
-juce::String ChordAdictoProcessor::slotChordName (int slot) const
-{
-    const auto s = readSettings();
-    const auto si = slotInfoWith (s, slot);
-    if (si.degree < 0) return {};
-    return chord::chordName (chord::buildChord (s.key, s.scale, si.degree, si.colour, s.majorV));
-}
-
-juce::String ChordAdictoProcessor::slotDetails (int slot) const
-{
-    const auto si = slotInfo (slot);
-    if (si.degree < 0) return {};
-    const juce::String dot (juce::CharPointer_UTF8 (" \xc2\xb7 "));
-    return juce::String::fromUTF8 (chord::colourName (si.colour)) + dot
-         + juce::String::fromUTF8 (chord::rhythmName (si.rhythm)) + dot
-         + placementShort[si.placement]
-         + (si.voicing != neutralVoicing ? juce::String ("*") : juce::String())
-         + (si.octave != 0 ? dot + (si.octave > 0 ? "+" : "") + juce::String (si.octave) + " oct" : juce::String());
 }
 
 // ---- Voicing por pad (octava de cada nota del acorde) --------------------------
@@ -352,7 +271,6 @@ bool ChordAdictoProcessor::usesFlats() const
 int ChordAdictoProcessor::colourFor (int degree) const { return readSettings().colour[(size_t) degree]; }
 int ChordAdictoProcessor::rhythmFor (int degree) const { return readSettings().rhythm[(size_t) degree]; }
 int ChordAdictoProcessor::triggerBaseNote() const      { return readSettings().triggerBase; }
-int ChordAdictoProcessor::progressionLength() const    { return readSettings().progLen; }
 
 // ============================================================================
 void ChordAdictoProcessor::prepareToPlay (double sr, int)
@@ -368,8 +286,6 @@ void ChordAdictoProcessor::reset()
     for (auto& c : chords) c.used = false;
     for (auto& ch : noteCount) ch.fill (0);
     previousVoicing.clear();
-    progressionBar = -1;
-    playingSlot = -1;
     activeDegreeMask = 0;
     uiFifo.reset();
 }
@@ -386,16 +302,6 @@ void ChordAdictoProcessor::uiRelease (int degree)
     if (scope.blockSize1 > 0) uiEvents[(size_t) scope.startIndex1] = -(degree + 1);
 }
 
-void ChordAdictoProcessor::clearProgression()
-{
-    for (auto& s : slots) s.store (-1);
-    for (auto& s : slotStyle) s.store (-1);
-    for (auto& s : slotVoicing) s.store (neutralVoicing);
-    for (auto& s : slotOctave) s.store (0);
-    cursorSlot = 0;
-    ++progressionVersion;
-}
-
 // ============================================================================
 //  Salida de notas
 // ============================================================================
@@ -409,7 +315,7 @@ void ChordAdictoProcessor::updateDegreeMask()
 {
     uint32_t m = 0;
     for (auto& c : chords)
-        if (c.used && c.id != idProgression && c.degree >= 0 && ! c.releasing) m |= 1u << c.degree;
+        if (c.used && c.degree >= 0 && ! c.releasing) m |= 1u << c.degree;
     activeDegreeMask = m;
 }
 
@@ -419,9 +325,8 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     releaseChord (id, pos, true);
 
     // Latch: el arp anterior que quedo sonando se suelta cuando tocas otro acorde
-    if (id != idProgression)
-        for (auto& o : chords)
-            if (o.used && o.latched) releaseChord (o.id, pos, true);
+    for (auto& o : chords)
+        if (o.used && o.latched) releaseChord (o.id, pos, true);
 
     ActiveChord* c = nullptr;
     for (auto& slot : chords) if (! slot.used) { c = &slot; break; }
@@ -444,17 +349,6 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
         if (c->numNotes < maxNotes && n + transpose >= 0 && n + transpose <= 127)
             c->notes[(size_t) c->numNotes++] = n + transpose;
 
-    if (fromUser && recording.load())
-    {
-        const int len = s.progLen;
-        const int cur = juce::jlimit (0, len - 1, cursorSlot.load());
-        slotStyle[(size_t) cur] = packStyle (s.colour[(size_t) degree], s.rhythm[(size_t) degree], s.placement[(size_t) degree]);
-        slotVoicing[(size_t) cur] = s.noteOctaves[(size_t) degree];
-        slotOctave[(size_t) cur] = transpose / 12;   // la octava en la que tocaste
-        slots[(size_t) cur] = degree;
-        cursorSlot = (cur + 1) % len;
-        ++progressionVersion;
-    }
 
     switch (c->rhythm)
     {
@@ -595,7 +489,7 @@ void ChordAdictoProcessor::releaseChord (int id, int pos, bool force)
         if (c.rhythm == chord::Arpegio)
         {
             // Latch: al soltar la tecla el arp sigue sonando (salvo la progresion automatica)
-            if (latchOn && ! force && id != idProgression && ! c.latched)
+            if (latchOn && ! force && ! c.latched)
             {
                 c.latched = true;
                 continue;
@@ -603,7 +497,7 @@ void ChordAdictoProcessor::releaseChord (int id, int pos, bool force)
             // Al soltar con el transporte andando (MIDI grabado), el arp sigue media negra mas: si en ese rato
             // entra otro acorde, empalma sin hueco. Con el transporte parado se corta al soltar (en vivo, y porque
             // el DAW puede dejar de procesar el plugin cuando no entra MIDI: la ultima nota quedaria colgada).
-            if (! force && id != idProgression && curTiming != nullptr && curTiming->playing && ! c.releasing)
+            if (! force && curTiming != nullptr && curTiming->playing && ! c.releasing)
             {
                 c.releasing = true;
                 c.releasePpq = curTiming->ppqAt (pos) + arpReleaseGrace;
@@ -831,37 +725,6 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         take (scope.startIndex2, scope.blockSize2);
     }
 
-    // Progresion tocada con el proyecto: un acorde por compas
-    if (s.progPlay && t.playing)
-    {
-        auto barAt = [&] (double ppq) { return (juce::int64) std::floor (ppq / t.barBeats + 1e-9); };
-        auto slotFor = [&] (juce::int64 bar) { return (int) (((bar % s.progLen) + s.progLen) % s.progLen); };
-
-        auto first = barAt (t.ppqStart);
-        // El transporte volvio apenas para atras justo despues del borde del compas: sigue siendo el mismo compas
-        if (progressionBar >= 0 && first == progressionBar - 1
-            && t.ppqStart > (double) progressionBar * t.barBeats - jumpTolerance)
-            first = progressionBar;
-        if (first != progressionBar)
-        {
-            in.add ({ 0, 4, 0, {} });
-            in.add ({ 0, 3, slotFor (first), {} });
-            progressionBar = first;
-        }
-        for (auto bar = first + 1; bar * t.barBeats < t.ppqEnd(); ++bar)
-        {
-            const int pos = t.sampleOf (bar * t.barBeats);
-            in.add ({ pos, 4, 0, {} });
-            in.add ({ pos, 3, slotFor (bar), {} });
-            progressionBar = bar;
-        }
-    }
-    else if (progressionBar != -1)
-    {
-        in.add ({ 0, 4, 0, {} });
-        progressionBar = -1;
-    }
-
     for (const auto meta : midi)
         in.add ({ meta.samplePosition, 0, 0, meta.getMessage() });
 
@@ -888,14 +751,6 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         {
             case 1: pressChord (idUiBase + e.degree, 1, e.degree, 100, pos, s, t, true); break;
             case 2: releaseChord (idUiBase + e.degree, pos); break;
-            case 3:
-            {
-                playingSlot = e.degree;   // aca degree = casillero
-                const auto si = slotInfoWith (s, e.degree);
-                if (si.degree >= 0) pressChord (idProgression, 1, si.degree, 100, pos, withSlot (s, si), t, false, 12 * si.octave);
-                break;
-            }
-            case 4: releaseChord (idProgression, pos); playingSlot = -1; break;
             default:
             {
                 const auto& m = e.msg;
@@ -1046,24 +901,6 @@ void ChordAdictoProcessor::appendChordBar (juce::MidiMessageSequence& seq, const
             add (notes[order], barStart + gapBeats * (double) i, barEnd);
         }
     }
-}
-
-bool ChordAdictoProcessor::exportMidi (const juce::File& file) const
-{
-    const auto s = readSettings();
-    juce::MidiMessageSequence seq;
-    std::vector<int> prev;
-    bool any = false;
-
-    for (int slot = 0; slot < s.progLen; ++slot)
-    {
-        const auto si = slotInfoWith (s, slot);
-        if (si.degree < 0) continue;
-        any = true;
-        appendChordBar (seq, withSlot (s, si), si.degree, slot, prev, 12 * si.octave);
-    }
-
-    return any && writeMidiFile (seq, file);
 }
 
 // ---- Grilla del arpegiador (interfaz) -----------------------------------------
@@ -1263,24 +1100,13 @@ bool ChordAdictoProcessor::exportChordMidi (int degree, const juce::File& file) 
 void ChordAdictoProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
-    juce::StringArray prog;
-    for (auto& sl : slots) prog.add (juce::String (sl.load()));
-    state.setProperty ("progression", prog.joinIntoString (","), nullptr);
-    juce::StringArray styles;
-    for (auto& st : slotStyle) styles.add (juce::String (st.load()));
-    state.setProperty ("progStyle", styles.joinIntoString (","), nullptr);
-    juce::StringArray sv, so, pv;
-    for (auto& v : slotVoicing) sv.add (juce::String (v.load()));
-    for (auto& v : slotOctave) so.add (juce::String (v.load()));
+    juce::StringArray pv;
     for (auto& v : padVoicing) pv.add (juce::String (v.load()));
-    state.setProperty ("progVoicing", sv.joinIntoString (","), nullptr);
-    state.setProperty ("progOctave", so.joinIntoString (","), nullptr);
     state.setProperty ("padVoicing", pv.joinIntoString (","), nullptr);
     juce::StringArray orl;
     for (auto& r : openRole) orl.add (juce::String (r.load()));
     state.setProperty ("openRoles", orl.joinIntoString (","), nullptr);
     state.setProperty ("openApplied", openApplied.load(), nullptr);
-    state.setProperty ("cursor", cursorSlot.load(), nullptr);
     state.setProperty ("arpLanes", juce::String (chord::arp::lanesToString (getArpLanes())), nullptr);
     state.setProperty ("arpPreset", arpPresetName, nullptr);
     state.setProperty ("rhythmVersion", 2, nullptr);   // 2 = sin Stab (Sostenido, Strum, Arpegio)
@@ -1295,21 +1121,8 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
         auto state = juce::ValueTree::fromXml (*xml);
         if (! state.hasType (apvts.state.getType())) return;
 
-        auto prog = juce::StringArray::fromTokens (state.getProperty ("progression").toString(), ",", "");
-        for (int i = 0; i < maxSlots; ++i)
-            slots[(size_t) i] = i < prog.size() ? juce::jlimit (-1, numDegrees - 1, prog[i].getIntValue()) : -1;
-        const auto styles = juce::StringArray::fromTokens (state.getProperty ("progStyle").toString(), ",", "");
-        for (int i = 0; i < maxSlots; ++i)
-            slotStyle[(size_t) i] = i < styles.size() ? styles[i].getIntValue() : -1;
         {
-            const auto sv = juce::StringArray::fromTokens (state.getProperty ("progVoicing").toString(), ",", "");
-            const auto so = juce::StringArray::fromTokens (state.getProperty ("progOctave").toString(), ",", "");
             const auto pv = juce::StringArray::fromTokens (state.getProperty ("padVoicing").toString(), ",", "");
-            for (int i = 0; i < maxSlots; ++i)
-            {
-                slotVoicing[(size_t) i] = i < sv.size() ? sv[i].getIntValue() : neutralVoicing;
-                slotOctave[(size_t) i]  = i < so.size() ? juce::jlimit (-4, 4, so[i].getIntValue()) : 0;
-            }
             for (int d = 0; d < numDegrees; ++d)
                 padVoicing[(size_t) d] = d < pv.size() ? pv[d].getIntValue() : neutralVoicing;
             const auto orl = juce::StringArray::fromTokens (state.getProperty ("openRoles").toString(), ",", "");
@@ -1317,7 +1130,6 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
                 openRole[(size_t) d] = d < orl.size() ? orl[d].getIntValue() : -1;
             openApplied = (bool) state.getProperty ("openApplied", false);
         }
-        cursorSlot = juce::jlimit (0, maxSlots - 1, (int) state.getProperty ("cursor", 0));
         if (state.hasProperty ("arpLanes"))
             loadLanes (chord::arp::lanesFromString (state.getProperty ("arpLanes").toString().toStdString()));
         else if (state.hasProperty ("arpRoll"))   // sesion del piano roll
@@ -1376,7 +1188,6 @@ void ChordAdictoProcessor::setStateInformation (const void* data, int size)
         state.removeProperty ("arpLanes", nullptr);
         state.removeProperty ("arpFillIndex", nullptr);
         apvts.replaceState (state);
-        ++progressionVersion;
     }
 }
 

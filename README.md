@@ -1,6 +1,6 @@
 # Chord Adicto
 
-Acordes con una sola tecla, pensado para pop, urbano y electrónica. Elegís tonalidad y escala, y cada tecla blanca de una octava dispara un acorde que siempre suena bien. Los voicings se encadenan solos, cada acorde puede ir sostenido, en strum o arpegiado, y armás la progresión para arrastrarla a la pista.
+Acordes con una sola tecla, pensado para pop, urbano y electrónica. Elegís tonalidad y escala, y cada tecla blanca de una octava dispara un acorde que siempre suena bien. Los voicings se encadenan solos, cada acorde puede ir sostenido, en strum o arpegiado, y arrastrás cada acorde a la pista.
 
 Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silicon).
 
@@ -69,14 +69,10 @@ Suena **un solo arpegio a la vez**: si apretás otro acorde mientras uno sigue s
 
 Colores de los pads: verde = sostenido, naranja = strum, violeta = arpegio.
 
-## Progresión
+## Llevar los acordes a la pista
 
-- Un casillero por compás (4 u 8).
-- **Grabar**: cada acorde que tocás, con el teclado o en los pads, se escribe en el casillero marcado y pasa al siguiente.
-- Click en un casillero para marcarlo; click derecho lo vacía. **Limpiar** borra todo.
-- **Tocar con el proyecto**: con Logic en play, el plugin toca la progresión solo, un acorde por compás, con el ritmo de cada acorde.
-- Cada casillero **guarda la info del acorde al grabarlo**: color, ritmo, registro y el voicing del editor (se ve abajo del nombre, por ejemplo *Tríada · Arpegio · VL*; un * marca un voicing editado). Si después cambiás el pad, la progresión sigue sonando igual, también al arrastrarla a la pista.
-- **Arrastrá la franja** a la pista para crear una región MIDI, o usá **Guardar .mid**.
+- **Arrastrá un pad** a la pista: crea una región MIDI de un compás con ese acorde, con su color, voicing y ritmo (también el arpegio).
+- Para grabar lo que sale del plugin mientras tocás, en Logic usá **Record MIDI to Track Here** en el slot del plugin (y después desactivá Chord Adicto en esa pista, para que las notas grabadas no vuelvan a disparar acordes).
 
 El .mid no lleva tempo, así que toma el tempo del proyecto. El strum se calcula con el tempo actual.
 
