@@ -1029,6 +1029,41 @@ int main()
         for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
     }
 
+    // 11h2) Strum sincronizado: la separacion entre notas sigue la figura y el tempo
+    {
+        flush (p, ph, clock);
+        setParam (p, "rhy1", chord::Strum);
+        auto gaps = [&] (double bpm) -> std::vector<juce::int64>
+        {
+            ph.playing = true; ph.bpm = bpm; ph.ppq = 0.0;
+            run (p, &ph, {}, 1, clock);   // que el plugin lea el tempo
+            auto out = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, p.triggerBaseNote(), (juce::uint8) 90) } }, 60, clock);
+            std::vector<juce::int64> on, d;
+            for (auto& e : out) if (e.m.isNoteOn()) on.push_back (e.t);
+            for (size_t i = 1; i < on.size(); ++i) d.push_back (on[i] - on[i - 1]);
+            run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, p.triggerBaseNote()) } }, 2, clock);
+            ph.playing = false; flush (p, ph, clock);
+            return d;
+        };
+        setParam (p, "strumSync", 1.0f);
+        setParam (p, "strumDiv", 4);   // 1/32 = 1/8 de negra
+        const auto at120 = gaps (120.0), at60 = gaps (60.0);
+        bool ok = at120.size() >= 2 && at120.size() == at60.size();
+        for (auto g : at120) ok &= std::abs (g - 3000) <= 1;   // 1/8 de negra a 120 BPM y 48 kHz = 3000 muestras
+        for (auto g : at60)  ok &= std::abs (g - 6000) <= 1;   // a 60 BPM el doble
+        check (ok, "Strum sincronizado: 1/32 son 3000 muestras a 120 BPM y 6000 a 60 BPM");
+        setParam (p, "strumSync", 0.0f);
+        setParam (p, "strum", 50.0f);
+        bool ms = true;
+        const auto g60ms = gaps (60.0);
+        ms &= g60ms.size() >= 2;
+        for (auto g : g60ms) ms &= std::abs (g - 2400) <= 1;   // 50 ms a 48 kHz, sin importar el tempo
+        check (ms, "Strum en ms: no depende del tempo");
+        ph.bpm = 120.0;
+        setParam (p, "strum", 30.0f);
+        setParam (p, "rhy1", chord::Sostenido);
+    }
+
     // 11i) Deshacer / rehacer y copiar / pegar el patron del arp
     {
         setPattern (p, { { { 0, 4 } }, { { 2, 4 } }, { { 4, 4 } }, { { 7, 4 } } });

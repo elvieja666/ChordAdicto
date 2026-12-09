@@ -825,6 +825,11 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     addAndMakeVisible (arpChordLabel);
     combo ("strumDir", juce::CharPointer_UTF8 ("Direcci\xc3\xb3n"));
     controls.at ("strumDir")->label->setJustificationType (juce::Justification::centredLeft);
+    combo ("strumDiv", "Strum");
+    controls.at ("strumDiv")->label->setVisible (false);
+    dynamic_cast<juce::ComboBox&> (*controls.at ("strumDiv")->control).setTooltip (juce::String::fromUTF8 ("Separaci\xc3\xb3n entre las notas del strum, sincronizada con el tempo del proyecto."));
+    toggleButton ("strumSync", "Sync");
+    dynamic_cast<juce::Button&> (*controls.at ("strumSync")->control).setTooltip (juce::String::fromUTF8 ("Sync: el strum va con el tempo del proyecto (en figuras: 1/64, 1/32...). Apagado: en milisegundos."));
 
     // Arpegio
     combo ("arpSteps",   "Pasos");
@@ -912,6 +917,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     syncAllCombo (allColours, "chordCol");
     syncAllCombo (allRhythms, "rhy");
     startTimerHz (20);
+    timerCallback();   // estado inicial (por ejemplo Strum en ms o en figuras)
 }
 
 ChordAdictoEditor::~ChordAdictoEditor()
@@ -1046,6 +1052,12 @@ void ChordAdictoEditor::syncAllCombo (juce::ComboBox& box, const char* prefix)
 
 void ChordAdictoEditor::timerCallback()
 {
+    {   // Strum: ms o figura segun Sync
+        const bool sync = proc.apvts.getRawParameterValue ("strumSync")->load() > 0.5f;
+        auto* ms = controls.at ("strum")->control.get();
+        auto* div = controls.at ("strumDiv")->control.get();
+        if (ms->isVisible() == sync) { ms->setVisible (! sync); div->setVisible (sync); }
+    }
     proc.arpHistoryPoll (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown());
     if (arpUndoBtn.isEnabled() != proc.arpCanUndo()) arpUndoBtn.setEnabled (proc.arpCanUndo());
     if (arpRedoBtn.isEnabled() != proc.arpCanRedo()) arpRedoBtn.setEnabled (proc.arpCanRedo());
@@ -1153,8 +1165,14 @@ void ChordAdictoEditor::resized()
         // Strum, en la columna de Acordes (debajo del titulo)
         auto st = juce::Rectangle<int> (c.getX() + 12, c.getY() + 24, c.getWidth() - 22, colourRowY - 22 - (c.getY() + 24));
         auto& strum = *controls.at ("strum");
-        strum.label->setBounds (st.removeFromTop (14));
-        strum.control->setBounds (st.removeFromTop (22));
+        {
+            auto labelRow = st.removeFromTop (18);
+            controls.at ("strumSync")->control->setBounds (labelRow.removeFromRight (40).withTrimmedBottom (1));
+            strum.label->setBounds (labelRow);
+        }
+        const auto valueRow = st.removeFromTop (22);
+        strum.control->setBounds (valueRow);                       // en ms
+        controls.at ("strumDiv")->control->setBounds (valueRow);   // o en figuras (Sync)
         st.removeFromTop (2);
         controls.at ("strumDir")->control->setBounds (st.removeFromTop (22));
         controls.at ("strumDir")->label->setVisible (false);

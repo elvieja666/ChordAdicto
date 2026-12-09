@@ -96,6 +96,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         NormalisableRange<float> (5.0f, 150.0f, 1.0f), 30.0f, AudioParameterFloatAttributes().withLabel ("ms")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " ms"; })));
     choice ("strumDir", "Direccion", { "Arriba", "Abajo" }, 0);
+    // Strum sincronizado al tempo: la separacion entre notas es una figura en vez de milisegundos
+    toggle ("strumSync", "Strum sincronizado", false);
+    {
+        StringArray divs;
+        for (int i = 0; i < numStrumDivs; ++i) divs.add (strumDivName (i));
+        choice ("strumDiv", "Strum (figura)", divs, 2);   // 1/64: a 120 BPM son 31 ms, como el valor por defecto
+    }
 
     // Arpegiador por pasos
     StringArray arpRates;
@@ -157,6 +164,8 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     s.voicing.leading   = chord::LeadOff;   // se define por acorde (renglon Registro)
     s.voicing.fold      = false;
     s.strumMs   = get ("strum");
+    if (get ("strumSync") > 0.5f)   // figura -> ms con el tempo del proyecto
+        s.strumMs = strumDivBeats ((int) get ("strumDiv")) * 60000.0 / juce::jmax (1.0, lastBpm.load());
     s.strumDown = get ("strumDir") > 0.5f;
 
     s.arp.reg         = (int) get ("arpReg");

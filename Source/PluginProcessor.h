@@ -5,6 +5,19 @@
 #include <atomic>
 #include "ChordEngine.h"
 
+// Figuras para el strum sincronizado (separacion entre notas del rasgueo)
+constexpr int numStrumDivs = 10;
+inline const char* strumDivName (int i)
+{
+    static const char* n[numStrumDivs] = { "1/128", "1/64T", "1/64", "1/32T", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4" };
+    return n[juce::jlimit (0, numStrumDivs - 1, i)];
+}
+inline double strumDivBeats (int i)   // en negras
+{
+    static const double b[numStrumDivs] = { 1.0 / 32, 1.0 / 24, 1.0 / 16, 1.0 / 12, 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 1.0 / 2, 1.0 };
+    return b[juce::jlimit (0, numStrumDivs - 1, i)];
+}
+
 class ChordAdictoProcessor : public juce::AudioProcessor
 {
 public:
