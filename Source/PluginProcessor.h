@@ -69,7 +69,9 @@ public:
     // "Abierto" (por pad): baja una octava la segunda nota desde arriba (se ve en la grilla del editor);
     // al apagarlo, esa nota vuelve a su lugar sin tocar el resto de lo editado
     void syncOpen();
-    bool usesFlats() const;   // la tonalidad se escribe con bemoles
+    bool usesFlats() const;
+    int  activeChordCount() const;   // acordes vivos (para pruebas)
+    juce::String describeChords() const;   // la tonalidad se escribe con bemoles
     std::atomic<int> voicingVersion { 0 };
     // Lo que esta sonando ahora (todas las notas que salen del plugin), para el tecladito de la interfaz
     std::array<std::atomic<uint64_t>, 2> soundingNotes {};
@@ -204,6 +206,9 @@ private:
     void updateDegreeMask();
 
     std::array<ActiveChord, 32> chords;
+    // Que se hizo con cada tecla al apretarla (para soltar exactamente eso)
+    enum KeyRoute : uint8_t { RouteNone = 0, RouteThru, RouteChord };
+    std::array<std::array<uint8_t, 128>, 16> keyRoute {};
     std::vector<RawEvent> raw;
     std::array<std::array<uint8_t, 128>, 16> noteCount {};
     std::vector<int> previousVoicing;

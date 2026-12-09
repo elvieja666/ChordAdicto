@@ -1,3 +1,4 @@
+#include <set>
 #include <map>
 // Test del procesador: mete MIDI, corre bloques y revisa lo que sale.
 #include "../Source/PluginProcessor.h"
@@ -861,6 +862,78 @@ int main()
         check (std::abs (between[0].first - 1.0) < 0.01, "Transporte andando: el primer paso cae en la grilla");
         flush (p, ph, clock);
         setParam (p, "rhy1", chord::Sostenido);
+    }
+
+    // 11h) Estres: acciones al azar (teclas, pads, cambios de ritmo, latch, color, octava de acordes,
+    //      teclas negras, transporte, saltos) y al final no queda ninguna nota colgada
+    {
+        int totalHang = 0, totalBad = 0, alive = 0;
+        for (int seed = 1; seed <= 60; ++seed)
+        {
+            juce::Random r (seed);
+            std::array<std::array<int, 128>, 17> count {};
+            int bad = 0;
+            auto account = [&] (const std::vector<Ev>& out)
+            {
+                for (auto& e : out)
+                {
+                    const int ch = e.m.getChannel(), n = e.m.getNoteNumber();
+                    if (e.m.isNoteOn()) ++count[(size_t) ch][(size_t) n];
+                    else if (e.m.isNoteOff()) { if (count[(size_t) ch][(size_t) n] > 0) --count[(size_t) ch][(size_t) n]; else ++bad; }
+                }
+            };
+            std::set<int> held, uiHeld;
+            ph.playing = false; ph.ppq = 0.0;
+            for (int step = 0; step < 300; ++step)
+            {
+                std::vector<Ev> evs;
+                const int action = r.nextInt (23);
+                if (action < 6)
+                {
+                    const int key = 30 + r.nextInt (50);
+                    if (! held.count (key)) { evs.push_back ({ clock + r.nextInt (512), juce::MidiMessage::noteOn (1, key, (juce::uint8) 90) }); held.insert (key); }
+                }
+                else if (action < 11 && ! held.empty())
+                {
+                    auto it = held.begin(); std::advance (it, r.nextInt ((int) held.size()));
+                    evs.push_back ({ clock + r.nextInt (512), juce::MidiMessage::noteOff (1, *it) }); held.erase (it);
+                }
+                else if (action == 11) { const int d = r.nextInt (7); if (uiHeld.count (d)) { p.uiRelease (d); uiHeld.erase (d); } else { p.uiPress (d); uiHeld.insert (d); } }
+                else if (action == 12) setParam (p, ("rhy" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (3));
+                else if (action == 13) setParam (p, "arpLatch", (float) r.nextInt (2));
+                else if (action == 14) setParam (p, ("chordCol" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (8));
+                else if (action == 15) ph.playing = ! ph.playing;
+                else if (action == 16) ph.ppq = r.nextDouble() * 8.0;
+                else if (action == 17) setParam (p, "blackKeys", (float) r.nextInt (5));
+                else if (action == 18) setParam (p, ("place" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2));
+                else if (action == 19) setParam (p, "arpRate", (float) r.nextInt (6));
+                else if (action == 20) setParam (p, "trigOct", (float) r.nextInt (4));
+                else if (action == 21) setParam (p, ("bass" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2));
+                else { setParam (p, ("open" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2)); p.syncOpen(); }
+                account (run (p, &ph, evs, 1 + r.nextInt (6), clock));
+            }
+            std::vector<Ev> rel;
+            for (int k : held) rel.push_back ({ clock + 1, juce::MidiMessage::noteOff (1, k) });
+            for (int d : uiHeld) p.uiRelease (d);
+            setParam (p, "arpLatch", 0.0f);
+            account (run (p, &ph, rel, 1, clock));
+            ph.playing = false;
+            account (run (p, &ph, {}, 200, clock));
+            for (auto& ch : count) for (int c : ch) totalHang += c;
+            totalBad += bad;
+            alive += p.activeChordCount();
+        }
+        if (totalHang || totalBad || alive) std::printf ("      colgadas=%d offs de mas=%d acordes vivos=%d\n", totalHang, totalBad, alive);
+        check (totalHang == 0 && totalBad == 0 && alive == 0, "Estres (60 corridas al azar): ninguna nota colgada");
+        setParam (p, "trigOct", 1); setParam (p, "blackKeys", 0); setParam (p, "arpRate", 2);
+        for (int d = 1; d <= 7; ++d)
+        {
+            setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), 0); setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), 0);
+            setParam (p, ("place" + juce::String (d)).toRawUTF8(), 0); setParam (p, ("bass" + juce::String (d)).toRawUTF8(), 1);
+            setParam (p, ("open" + juce::String (d)).toRawUTF8(), 0);
+        }
+        p.syncOpen();
+        for (int d = 0; d < 7; ++d) p.resetPadVoicing (d);
     }
 
     // 12) Arrastrar un pad: un compas de ese acorde

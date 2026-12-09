@@ -294,6 +294,13 @@ void ChordAdictoProcessor::syncOpen()
     }
 }
 
+int ChordAdictoProcessor::activeChordCount() const
+{
+    int n = 0;
+    for (auto& c : chords) n += c.used ? 1 : 0;
+    return n;
+}
+
 bool ChordAdictoProcessor::usesFlats() const
 {
     const auto s = readSettings();
@@ -317,6 +324,7 @@ void ChordAdictoProcessor::reset()
 {
     for (auto& c : chords) c.used = false;
     for (auto& ch : noteCount) ch.fill (0);
+    for (auto& ch : keyRoute) ch.fill (RouteNone);
     soundingNotes[0] = 0;
     soundingNotes[1] = 0;
     previousVoicing.clear();
@@ -829,28 +837,45 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                     const int ch = m.getChannel();
                     // Solo la octava de "Teclas de acordes": blancas = acordes, negras = segun "Teclas negras".
                     // El resto del teclado pasa tal cual (para tocar la melodia en la misma pista).
-                    const int rel = note - s.triggerBase;
-                    const int deg = (rel >= 0 && rel < 12) ? whiteKeyIndex (rel) : -1;
-                    if (rel < 0 || rel >= 12)
+                    // Al soltar se deshace lo que se hizo al apretar (aunque mientras tanto cambie la octava
+                    // de acordes o el modo de las negras): si no, quedaban notas colgadas.
+                    const int id = ch * 128 + note;
+                    auto& route = keyRoute[(size_t) juce::jlimit (0, 15, ch - 1)][(size_t) note];
+                    if (m.isNoteOn())
                     {
-                        emitNote (pos, m.isNoteOn(), ch, note, m.getVelocity());
-                    }
-                    else if (deg >= 0)
-                    {
-                        const int id = ch * 128 + note;
-                        if (m.isNoteOn()) pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true);
-                        else              releaseChord (id, pos);
-                    }
-                    else   // teclas negras de la octava de acordes: segun "Teclas negras"
-                    {
-                        const int id = ch * 128 + note;
-                        if (s.blackKeys == BlackThru)
-                            emitNote (pos, m.isNoteOn(), ch, note, m.getVelocity());
+                        // la misma tecla otra vez sin haberla soltado: primero se suelta lo anterior
+                        if (route == RouteThru)       emitNote (pos, false, ch, note, 0);
+                        else if (route != RouteNone)  releaseChord (id, pos, true);
+
+                        const int rel = note - s.triggerBase;
+                        const int deg = (rel >= 0 && rel < 12) ? whiteKeyIndex (rel) : -1;
+                        if (rel < 0 || rel >= 12)
+                        {
+                            emitNote (pos, true, ch, note, m.getVelocity());
+                            route = RouteThru;
+                        }
+                        else if (deg >= 0)
+                        {
+                            pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true);
+                            route = RouteChord;
+                        }
+                        else if (s.blackKeys == BlackThru)
+                        {
+                            emitNote (pos, true, ch, note, m.getVelocity());
+                            route = RouteThru;
+                        }
                         else if (s.blackKeys != BlackOff)
                         {
-                            if (m.isNoteOn()) pressNotes (id, ch, blackKeyNotes (s, note), m.getVelocity(), pos);
-                            else              releaseChord (id, pos);
+                            pressNotes (id, ch, blackKeyNotes (s, note), m.getVelocity(), pos);
+                            route = RouteChord;
                         }
+                        else route = RouteNone;
+                    }
+                    else
+                    {
+                        if (route == RouteThru)        emitNote (pos, false, ch, note, 0);
+                        else if (route == RouteChord)  releaseChord (id, pos);
+                        route = RouteNone;
                     }
                 }
                 else
