@@ -71,7 +71,6 @@ public:
 
 private:
     ChordAdictoProcessor& proc;
-    juce::TextButton invUp, invDown, openBtn, resetBtn;
     std::vector<int> roles() const;   // funciones del color del pad, en orden
     juce::Rectangle<float> gridArea() const;
     juce::Rectangle<float> keysArea() const;

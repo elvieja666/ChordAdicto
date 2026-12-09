@@ -443,21 +443,6 @@ namespace
 
 VoicingEditor::VoicingEditor (ChordAdictoProcessor& p) : proc (p)
 {
-    auto setup = [this] (juce::TextButton& b, const juce::String& t, int action, const juce::String& tip)
-    {
-        b.setButtonText (t);
-        b.setTooltip (tip);
-        b.onClick = [this, action] { proc.padVoicingAction (degree(), action); repaint(); };
-        addAndMakeVisible (b);
-    };
-    setup (invUp,   juce::String::fromUTF8 ("Invertir \xe2\x86\x91"), ChordAdictoProcessor::InvertUp,
-           juce::String::fromUTF8 ("La nota m\xc3\xa1s grave pasa una octava arriba."));
-    setup (invDown, juce::String::fromUTF8 ("Invertir \xe2\x86\x93"), ChordAdictoProcessor::InvertDown,
-           juce::String::fromUTF8 ("La nota m\xc3\xa1s aguda pasa una octava abajo."));
-    setup (openBtn, "Abrir", ChordAdictoProcessor::OpenDrop2,
-           juce::String::fromUTF8 ("La segunda nota desde arriba baja una octava (drop 2)."));
-    setup (resetBtn, "Reset", ChordAdictoProcessor::ResetVoicing,
-           juce::String::fromUTF8 ("Todas las notas vuelven a su lugar."));
     setTooltip (juce::String::fromUTF8 ("Voicing del \xc3\xbaltimo pad que tocaste: click en la octava de cada nota "
                                         "(o la rueda) para subirla o bajarla. Se guarda por pad y en la progresi\xc3\xb3n."));
 }
@@ -485,22 +470,10 @@ juce::Rectangle<float> VoicingEditor::keysArea() const
 {
     auto r = getLocalBounds().toFloat();
     r.removeFromLeft (gridArea().getWidth() + 16.0f);
-    r.removeFromTop (30.0f);
-    return r.withTrimmedBottom (2.0f);
+    return r.withTrimmedTop (vLabelH + 2.0f).withHeight (5 * vCellH).withTrimmedBottom (2.0f);
 }
 
-void VoicingEditor::resized()
-{
-    auto r = getLocalBounds();
-    r.removeFromLeft ((int) gridArea().getWidth() + 16);
-    auto row = r.removeFromTop (24);
-    const int w = (row.getWidth() - 3 * 6) / 4;
-    for (auto* b : { &invUp, &invDown, &openBtn, &resetBtn })
-    {
-        b->setBounds (row.removeFromLeft (w));
-        row.removeFromLeft (6);
-    }
-}
+void VoicingEditor::resized() {}
 
 void VoicingEditor::paint (juce::Graphics& g)
 {
