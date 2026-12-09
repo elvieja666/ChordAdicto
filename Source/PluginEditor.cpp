@@ -397,7 +397,13 @@ void ArpStepGrid::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void ArpStepGrid::mouseUp (const juce::MouseEvent&) { dragLane = -1; }
+void ArpStepGrid::mouseUp (const juce::MouseEvent& e)
+{
+    // Nota: click izquierdo sin arrastrar = lista de notas del acorde para elegir
+    if (dragLane == LaneNote && dragStep >= 0 && ! e.mods.isPopupMenu() && e.getDistanceFromDragStart() < 4)
+        showNoteMenu (dragStep);
+    dragLane = -1;
+}
 
 void ArpStepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
@@ -766,7 +772,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     }
     addAndMakeVisible (voicingChordLabel);
     arpGrid.setTooltip (juce::CharPointer_UTF8 ("Paso: click para prender o apagar (arrastr\xc3\xa1 para varios). "
-                                                "Nota: arrastr\xc3\xa1 arriba/abajo o click derecho para elegir entre las notas del acorde. "
+                                                "Nota: click para elegir entre las notas del acorde (o arrastr\xc3\xa1 arriba/abajo). "
                                                 "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
 
