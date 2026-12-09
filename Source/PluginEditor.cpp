@@ -15,8 +15,10 @@ namespace
     const juce::Colour violet  { 0xffb39ddb };
 
     constexpr int W = 960, margin = 16, gap = 10;
-    constexpr int topH = 56, padH = 138, padComboH = 24;
+    constexpr int topH = 56, padComboH = 24;
     constexpr int leftColW = 130;
+    // pads cuadrados: el alto es igual al ancho de cada pad (7 pads a lo ancho, al lado de la columna Acordes)
+    constexpr int padH = (W - 2 * margin - leftColW - gap - 6 * gap) / 7;
     constexpr int sectionH = 138, arpH = 84 + 146;
 
     juce::Colour rhythmColour (int r)
@@ -1149,12 +1151,12 @@ void ChordAdictoEditor::resized()
         allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
 
         // Strum, en la columna de Acordes (debajo del titulo)
-        auto st = juce::Rectangle<int> (c.getX() + 12, c.getY() + 28, c.getWidth() - 22, colourRowY - 26 - (c.getY() + 28));
+        auto st = juce::Rectangle<int> (c.getX() + 12, c.getY() + 24, c.getWidth() - 22, colourRowY - 22 - (c.getY() + 24));
         auto& strum = *controls.at ("strum");
-        strum.label->setBounds (st.removeFromTop (16));
-        strum.control->setBounds (st.removeFromTop (24));
-        st.removeFromTop (6);
-        controls.at ("strumDir")->control->setBounds (st.removeFromTop (24));
+        strum.label->setBounds (st.removeFromTop (14));
+        strum.control->setBounds (st.removeFromTop (22));
+        st.removeFromTop (2);
+        controls.at ("strumDir")->control->setBounds (st.removeFromTop (22));
         controls.at ("strumDir")->label->setVisible (false);
         if (auto* cb = dynamic_cast<juce::ComboBox*> (controls.at ("strumDir")->control.get()))
             cb->setTooltip (juce::String::fromUTF8 ("Direcci\xc3\xb3n del strum: de la nota m\xc3\xa1s grave a la m\xc3\xa1s aguda (Arriba) o al rev\xc3\xa9s (Abajo)."));
