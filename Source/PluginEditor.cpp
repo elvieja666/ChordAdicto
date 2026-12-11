@@ -1059,7 +1059,7 @@ void ChordAdictoEditor::timerCallback()
         const bool sync = proc.apvts.getRawParameterValue ("strumSync")->load() > 0.5f;
         auto* ms = controls.at ("strum")->control.get();
         auto* div = controls.at ("strumDiv")->control.get();
-        if (ms->isVisible() == sync) { ms->setVisible (! sync); div->setVisible (sync); }
+        if (ms->isVisible() == sync || div->isVisible() != sync) { ms->setVisible (! sync); div->setVisible (sync); }
     }
     proc.arpHistoryPoll (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown());
     if (arpUndoBtn.isEnabled() != proc.arpCanUndo()) arpUndoBtn.setEnabled (proc.arpCanUndo());
