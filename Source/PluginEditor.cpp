@@ -1190,11 +1190,11 @@ void ChordAdictoEditor::resized()
         if (auto* cb = dynamic_cast<juce::ComboBox*> (controls.at ("strumDir")->control.get()))
             cb->setTooltip (juce::String::fromUTF8 ("Direcci\xc3\xb3n del strum: de la nota m\xc3\xa1s grave a la m\xc3\xa1s aguda (Arriba) o al rev\xc3\xa9s (Abajo)."));
     }
-    // pads de 90 x 90 repartidos de punta a punta (el primero en la vertical de la grilla, el ultimo en el borde derecho)
-    const int padW = padH, padRowX = padRow.getX(), padSpan = padRow.getWidth() - padW;
+    // pads de 90 x 90 con 5 entre uno y otro, desde la vertical de la grilla (x = 142)
+    const int padW = padH, padRowX = padRow.getX();
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
     {
-        auto col = padRow.withX (padRowX + (int) std::lround (padSpan * d / (double) (ChordAdictoProcessor::numDegrees - 1))).withWidth (padW);
+        auto col = padRow.withX (padRowX + d * (padW + space)).withWidth (padW);
         pads[(size_t) d]->setBounds (col.removeFromTop (padH));
         col.removeFromTop (space);
         comboRows (col, [&] (int i, juce::Rectangle<int> r)
