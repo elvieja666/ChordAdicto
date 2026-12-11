@@ -632,7 +632,7 @@ void ChordAdictoProcessor::scheduleStrums (const BlockTiming& t)
 
 // Voicing del acorde segun su renglon Registro:
 //  Normal: posicion fundamental en orden del i al VII; Voice leading: la inversion mas cercana al i.
-//  "Teclas de acordes" corre todo de octava (C2 = como esta armado).
+//  "Octava de acordes" corre todo de octava (C2 = como esta armado).
 std::vector<int> ChordAdictoProcessor::voiceFor (const Settings& s, int degree, std::vector<int>& prev) const
 {
     const int place = s.placement[(size_t) juce::jlimit (0, numDegrees - 1, degree)];
