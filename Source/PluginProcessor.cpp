@@ -77,6 +77,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     choice ("scale",   "Escala",  namesOf (chord::numScales, chord::scaleName), chord::Menor);
     choice ("trigOct", "Octava de acordes", triggerOctaves, 1);
     toggle ("majorV",  "V mayor", false);
+    toggle ("scaleLock", "Solo escala", false);
     choice ("blackKeys", "Teclas negras", blackKeyModes, BlackPentatonic);
 
     // Color de cada pad (el selector "todos" de la interfaz los cambia a todos juntos)
@@ -143,6 +144,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     // Los acordes se tocan siempre en la octava de C3 (60-71). "Octava de acordes" elige en que octava
     // suenan (C2 = sin cambio), asi no hay que moverse por el teclado.
     s.triggerBase  = triggerKeysBase;
+    s.scaleLock    = get ("scaleLock") > 0.5f;
     s.soundShift   = 12 * ((int) get ("trigOct") - 1);
     s.majorV       = get ("majorV") > 0.5f;
     s.blackKeys    = (int) get ("blackKeys");
@@ -497,6 +499,23 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     }
 
     updateDegreeMask();
+}
+
+// "Solo escala": corre la nota a la de la escala mas cercana (si empata, a la de abajo)
+int ChordAdictoProcessor::snapToScale (const Settings& s, int note)
+{
+    auto inScale = [&s] (int n)
+    {
+        const int pc = ((n - s.key) % 12 + 12) % 12;
+        for (int st : chord::scaleSteps (s.scale)) if (st == pc) return true;
+        return s.majorV && s.scale != chord::Mayor && pc == 11;   // con V mayor, la sensible tambien
+    };
+    for (int d = 0; d <= 6; ++d)
+    {
+        if (note - d >= 0 && inScale (note - d)) return note - d;
+        if (note + d <= 127 && inScale (note + d)) return note + d;
+    }
+    return note;
 }
 
 // Notas de una tecla negra: pentatonica, bajo del ultimo acorde o acorde prestado
@@ -898,26 +917,27 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                     if (m.isNoteOn())
                     {
                         // la misma tecla otra vez sin haberla soltado: primero se suelta lo anterior
-                        if (route == RouteThru)       emitNote (pos, false, ch, note, 0);
+                        auto& thruNote = keyThruNote[(size_t) juce::jlimit (0, 15, ch - 1)][(size_t) note];
+                        if (route == RouteThru)       emitNote (pos, false, ch, thruNote, 0);
                         else if (route != RouteNone)  releaseChord (id, pos, true);
+                        auto passThru = [&]
+                        {
+                            thruNote = (uint8_t) (s.scaleLock ? snapToScale (s, note) : note);
+                            emitNote (pos, true, ch, thruNote, m.getVelocity());
+                            route = RouteThru;
+                        };
 
                         const int rel = note - s.triggerBase;
                         const int deg = (rel >= 0 && rel < 12) ? whiteKeyIndex (rel) : -1;
                         if (rel < 0 || rel >= 12)
-                        {
-                            emitNote (pos, true, ch, note, m.getVelocity());
-                            route = RouteThru;
-                        }
+                            passThru();
                         else if (deg >= 0)
                         {
                             pressChord (id, ch, deg, m.getVelocity(), pos, s, t, true);
                             route = RouteChord;
                         }
                         else if (s.blackKeys == BlackThru)
-                        {
-                            emitNote (pos, true, ch, note, m.getVelocity());
-                            route = RouteThru;
-                        }
+                            passThru();
                         else if (s.blackKeys != BlackOff)
                         {
                             pressNotes (id, ch, blackKeyNotes (s, note), m.getVelocity(), pos);
@@ -927,7 +947,7 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                     }
                     else
                     {
-                        if (route == RouteThru)        emitNote (pos, false, ch, note, 0);
+                        if (route == RouteThru)        emitNote (pos, false, ch, keyThruNote[(size_t) juce::jlimit (0, 15, ch - 1)][(size_t) note], 0);
                         else if (route == RouteChord)  releaseChord (id, pos);
                         route = RouteNone;
                     }

@@ -387,6 +387,43 @@ int main()
         setParam (p, "rhy1", chord::Sostenido);
     }
 
+    // 2e2) "Solo escala": la melodia (lo que pasa tal cual) se corre a la escala
+    {
+        auto play = [&] (int key)
+        {
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, key, (juce::uint8) 80) },
+                                      { clock + 3000, juce::MidiMessage::noteOff (1, key) } }, 10, clock);
+            std::vector<int> on, off;
+            for (auto& e : out) (e.m.isNoteOn() ? on : off).push_back (e.m.getNoteNumber());
+            return std::make_pair (on, off);
+        };
+        setParam (p, "scaleLock", 1.0f);   // A menor: A B C D E F G
+        bool ok = true;
+        for (auto [key, want] : std::vector<std::pair<int, int>> { { 48, 48 }, { 49, 48 }, { 54, 53 }, { 56, 55 }, { 82, 81 }, { 71 + 12, 83 } })
+        {
+            const auto [on, off] = play (key);
+            ok &= on == std::vector<int> { want } && off == std::vector<int> { want };
+        }
+        check (ok, "Solo escala: C# -> C, F# -> F, G# -> G, A# -> A (y la nota que se suelta es la misma)");
+        setParam (p, "blackKeys", 3);   // negras de C3 pasan tal cual: tambien se corren
+        check (play (61).first == std::vector<int> { 60 }, "Solo escala: negra de C3 que pasa tal cual -> a la escala");
+        setParam (p, "blackKeys", 0);
+        setParam (p, "majorV", 1.0f);
+        check (play (56).first == std::vector<int> { 56 }, "Solo escala con V mayor: la sensible (G#) vale");
+        setParam (p, "majorV", 0.0f);
+        // cambiar "Solo escala" con la tecla apretada no deja notas colgadas
+        {
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 49, (juce::uint8) 80) } }, 2, clock);
+            setParam (p, "scaleLock", 0.0f);
+            auto out2 = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 49) } }, 2, clock);
+            int on = 0, off = 0;
+            for (auto& e : out) on += e.m.isNoteOn() && e.m.getNoteNumber() == 48;
+            for (auto& e : out2) off += e.m.isNoteOff() && e.m.getNoteNumber() == 48;
+            check (on == 1 && off == 1, "Solo escala: apagarlo con la tecla apretada suelta la nota que sono");
+        }
+        check (play (49).first == std::vector<int> { 49 }, "Solo escala apagado: pasa tal cual");
+    }
+
     // 2f) El arp sigue el voicing del pad: la 3ra +1 sube la 3ra del arp; el resto igual
     {
         setParam (p, "rhy1", chord::Arpegio); setParam (p, "arpRate", 2); setParam (p, "arpOctaves", 1);
@@ -985,7 +1022,7 @@ int main()
             for (int step = 0; step < 300; ++step)
             {
                 std::vector<Ev> evs;
-                const int action = r.nextInt (23);
+                const int action = r.nextInt (24);
                 if (action < 6)
                 {
                     const int key = 30 + r.nextInt (50);
@@ -1007,6 +1044,7 @@ int main()
                 else if (action == 19) setParam (p, "arpRate", (float) r.nextInt (6));
                 else if (action == 20) setParam (p, "trigOct", (float) r.nextInt (4));
                 else if (action == 21) setParam (p, ("bass" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2));
+                else if (action == 22) { setParam (p, "scaleLock", (float) r.nextInt (2)); setParam (p, "majorV", (float) r.nextInt (2)); }
                 else { setParam (p, ("open" + juce::String (1 + r.nextInt (7))).toRawUTF8(), (float) r.nextInt (2)); }
                 account (run (p, &ph, evs, 1 + r.nextInt (6), clock));
             }
@@ -1023,7 +1061,7 @@ int main()
         }
         if (totalHang || totalBad || alive) std::printf ("      colgadas=%d offs de mas=%d acordes vivos=%d\n", totalHang, totalBad, alive);
         check (totalHang == 0 && totalBad == 0 && alive == 0, "Estres (60 corridas al azar): ninguna nota colgada");
-        setParam (p, "trigOct", 1); setParam (p, "blackKeys", 0); setParam (p, "arpRate", 2);
+        setParam (p, "trigOct", 1); setParam (p, "blackKeys", 0); setParam (p, "scaleLock", 0); setParam (p, "majorV", 0); setParam (p, "arpRate", 2);
         for (int d = 1; d <= 7; ++d)
         {
             setParam (p, ("rhy" + juce::String (d)).toRawUTF8(), 0); setParam (p, ("chordCol" + juce::String (d)).toRawUTF8(), 0);

@@ -745,6 +745,10 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     // Arriba
     combo ("key", juce::CharPointer_UTF8 ("T\xc3\xb3nica"));
     combo ("scale", "Escala");
+    toggleButton ("scaleLock", "Solo escala");
+    dynamic_cast<juce::Button&> (*controls.at ("scaleLock")->control).setTooltip (juce::String::fromUTF8 (
+        "Solo escala: las notas que toc\xc3\xa1s fuera de los acordes (la melod\xc3\xad" "a) se corren a la nota de la escala m\xc3\xa1s cercana, "
+        "as\xc3\xad no hay notas fuera de tono. Con V mayor en menor, la sensible tambi\xc3\xa9n vale."));
     combo ("trigOct", "Octava de acordes");
     dynamic_cast<juce::ComboBox&> (*controls.at ("trigOct")->control).setTooltip (juce::String::fromUTF8 (
         "En qu\xc3\xa9 octava suenan los acordes. Se tocan siempre en las teclas de C3 (blancas: acordes; negras: seg\xc3\xban Teclas negras); "
@@ -1142,6 +1146,8 @@ void ChordAdictoEditor::resized()
     controls.at ("majorV")->control->setBounds (topRow.removeFromLeft (100).withTrimmedTop (16));
     topRow.removeFromLeft (gap);
     place ("blackKeys", topRow.removeFromLeft (160));
+    topRow.removeFromLeft (gap);
+    controls.at ("scaleLock")->control->setBounds (topRow.removeFromLeft (78).withTrimmedTop (16));
 
     area.removeFromTop (gap);
 
