@@ -106,6 +106,8 @@ private:
     int roleAt (juce::Point<float>, bool needRow, int* row) const;
     float cellH() const;
     static int maxVoicingColumns();
+public:
+    float gridW = 260.0f, keysGap = 26.0f;   // ancho de la grilla y espacio hasta el teclado (los pone el editor)
 };
 
 // ============================================================================

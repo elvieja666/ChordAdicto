@@ -524,13 +524,13 @@ float VoicingEditor::cellH() const
 juce::Rectangle<float> VoicingEditor::gridArea() const
 {
     auto r = getLocalBounds().toFloat();
-    return r.removeFromLeft (juce::jmin (r.getWidth() * 0.45f, 260.0f)).withHeight (vLabelH + 2.0f + 5 * cellH());
+    return r.removeFromLeft (juce::jmin (r.getWidth() * 0.6f, gridW)).withHeight (vLabelH + 2.0f + 5 * cellH());
 }
 
 juce::Rectangle<float> VoicingEditor::keysArea() const
 {
     auto r = getLocalBounds().toFloat();
-    r.removeFromLeft (gridArea().getWidth() + 26.0f);
+    r.removeFromLeft (gridArea().getWidth() + keysGap);
     return r;   // de arriba a abajo y hasta el borde derecho
 }
 
@@ -665,7 +665,7 @@ void VoicingEditor::paint (juce::Graphics& g)
     const float cy = keys.getCentreY();
     if (below)
     {
-        juce::Path t; t.addTriangle (keys.getX() - 9.0f, cy, keys.getX() - 2.0f, cy - 6.0f, keys.getX() - 2.0f, cy + 6.0f);
+        juce::Path t; t.addTriangle (keys.getX() + 2.0f, cy, keys.getX() + 9.0f, cy - 6.0f, keys.getX() + 9.0f, cy + 6.0f);   // adentro del teclado
         g.fillPath (t);
     }
     if (above)
@@ -1250,6 +1250,9 @@ void ChordAdictoEditor::resized()
         voicingChordLabel.setBounds (left.removeFromTop (24));
         r.removeFromLeft (colGap);
         voicingEditor.setBounds (r);
+        // la grilla ocupa lo mismo que los 3 primeros pads y el teclado arranca donde empieza el 4to
+        voicingEditor.gridW = (float) (3 * padH + 2 * space);
+        voicingEditor.keysGap = (float) space;
     }
 
     area.removeFromTop (gap);
