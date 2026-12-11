@@ -1129,7 +1129,8 @@ void ChordAdictoEditor::resized()
     auto area = getLocalBounds().reduced (margin, 0);
 
     // Arriba
-    auto top = area.removeFromTop (topH);   // sin el nombre del plugin: los controles arrancan alineados con la columna Acordes
+    auto top = area.removeFromTop (topH);
+    top.removeFromLeft (220);   // espacio libre (ahi iba el nombre del plugin)
     const int cy = (topH - 46) / 2 + 2;
     auto topRow = top.withY (cy).withHeight (44);
     place ("key", topRow.removeFromLeft (80));       topRow.removeFromLeft (gap);
