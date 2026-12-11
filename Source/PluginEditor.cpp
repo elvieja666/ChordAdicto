@@ -142,7 +142,6 @@ namespace
 {
     // alto relativo de cada renglon
     constexpr float laneWeights[] = { 22.0f, 24.0f, 50.0f, 34.0f };
-    const char* laneNames[] = { "Paso", "Nota", "Octava", "Largo" };
 }
 
 ArpStepGrid::ArpStepGrid (ChordAdictoProcessor& p) : proc (p) {}
@@ -208,15 +207,6 @@ void ArpStepGrid::paint (juce::Graphics& g)
     const int playing = now >= 0 ? (int) (now % len) : -1;
     const int colour = shownColour();
     const float cw = colW();
-
-    // nombres de los renglones (y el acorde cuyo color se muestra)
-    for (int l = 0; l < numLanes; ++l)
-    {
-        const auto a = laneArea (l);
-        g.setColour (dim);
-        g.setFont (juce::FontOptions (11.0f));
-        g.drawText (laneNames[l], juce::Rectangle<float> (0.0f, a.getY(), labelW - 6.0f, a.getHeight()), juce::Justification::centredLeft);
-    }
 
     for (int i = 0; i < chord::arp::maxSteps; ++i)
     {
@@ -350,7 +340,7 @@ void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
     dragLane = laneAtY (e.position.y);
     dragStep = stepAtX (e.position.x);
 
-    // Option + click: vuelve al valor por defecto (en el nombre del renglon: todos los pasos)
+    // Option + click: vuelve al valor por defecto (a la izquierda del renglon: todos los pasos)
     if (e.mods.isAltDown() && ! e.mods.isPopupMenu() && dragLane >= 0)
     {
         const chord::arp::LaneStep def {};
@@ -917,7 +907,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     arpGrid.setTooltip (juce::CharPointer_UTF8 ("Paso: click para prender o apagar (arrastr\xc3\xa1 para varios). "
                                                 "Nota: click para elegir entre las notas del acorde (o arrastr\xc3\xa1 arriba/abajo). "
                                                 "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
-                                                "Option + click: vuelve al valor por defecto (en el nombre del rengl\xc3\xb3n, todos los pasos). "
+                                                "Option + click: vuelve al valor por defecto (a la izquierda del rengl\xc3\xb3n, todos los pasos). "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
 
     setSize (W, topH + gap + padH + 4 * padComboH + 16 + gap + sectionH + gap + arpH + margin);
