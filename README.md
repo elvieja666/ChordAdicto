@@ -45,7 +45,7 @@ Cualquier pad puede ir en **Arpegio**. El arpegiador tiene **hasta 16 pasos** (c
 
 | Renglón | Qué es | Cómo se edita |
 |---|---|---|
-| **Paso** | Prendido o apagado (silencio). Un puntito marca el comienzo de cada negra. | Click; arrastrando prendés o apagás varios. Prender un paso fuera del patrón lo alarga hasta ahí. |
+| *(Paso)* | Ya no hay renglón aparte: un paso apagado (silencio) es una celda vacía en **Nota**. Un puntito en la Nota marca el comienzo de cada negra. | Click en una celda vacía la prende; para apagar, en la lista de notas: *Apagar el paso*. |
 | **Nota** | Qué nota del acorde toca, como número: **1** (fundamental), **3**, **5**, **7**, **9** (o **2** en sus2), **11** (o **4** en sus4). | **Click** (izquierdo o derecho): la lista con **solo las notas que tiene el color** del acorde, más *Apagar el paso* y *Terminar el patrón acá*. Arrastrar arriba/abajo (o la rueda) también las recorre. |
 | **Octava** | De −2 a +2 octavas respecto de la fundamental. | Click a la altura que quieras, o dibujá arrastrando sobre varios pasos. |
 | **Largo** | 25%, 50%, 75%, 100% del paso, o **Ligado** (dura hasta el próximo paso prendido). | Click o dibujá arrastrando; la barra más alta es *Ligado*. |

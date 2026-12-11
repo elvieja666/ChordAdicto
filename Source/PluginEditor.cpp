@@ -148,8 +148,8 @@ void ChordPad::mouseUp (const juce::MouseEvent&)
 // ============================================================================
 namespace
 {
-    // alto relativo de cada renglon
-    constexpr float laneWeights[] = { 22.0f, 24.0f, 50.0f, 34.0f };
+    // alto relativo de cada renglon (el de Paso ya no se muestra: prender/apagar se hace en la Nota)
+    constexpr float laneWeights[] = { 0.0f, 30.0f, 56.0f, 40.0f };
 }
 
 ArpStepGrid::ArpStepGrid (ChordAdictoProcessor& p) : proc (p) {}
@@ -160,10 +160,11 @@ juce::Rectangle<float> ArpStepGrid::laneArea (int lane) const
     r.removeFromLeft (labelW);
     const float gap = 4.0f;
     float total = 0.0f;
-    for (float w : laneWeights) total += w;
-    const float scale = (r.getHeight() - gap * (numLanes - 1)) / total;
+    int shown = 0;
+    for (float w : laneWeights) { total += w; shown += w > 0.0f ? 1 : 0; }
+    const float scale = (r.getHeight() - gap * (float) (shown - 1)) / total;
     float y = r.getY();
-    for (int i = 0; i < lane; ++i) y += laneWeights[i] * scale + gap;
+    for (int i = 0; i < lane; ++i) if (laneWeights[i] > 0.0f) y += laneWeights[i] * scale + gap;
     return { r.getX(), y, r.getWidth(), laneWeights[lane] * scale };
 }
 
@@ -180,6 +181,7 @@ int ArpStepGrid::laneAtY (float y) const
 {
     for (int l = 0; l < numLanes; ++l)
     {
+        if (laneWeights[l] <= 0.0f) continue;
         const auto a = laneArea (l);
         if (y >= a.getY() - 2.0f && y < a.getBottom() + 2.0f) return l;
     }
@@ -225,19 +227,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
         const float alpha = inPattern ? 1.0f : 0.3f;
         const auto on = (sounds ? toneColour (st.note) : dim).withMultipliedAlpha (alpha);
 
-        // Paso
-        {
-            auto c = juce::Rectangle<float> (x, laneArea (LaneStep).getY(), cw, laneArea (LaneStep).getHeight()).reduced (1.5f, 0.0f);
-            g.setColour (st.on ? on : panel2.withMultipliedAlpha (alpha));
-            g.fillRoundedRectangle (c, 3.0f);
-            if (i == playing) { g.setColour (text); g.drawRoundedRectangle (c.reduced (0.5f), 3.0f, 1.5f); }
-            if (i % 4 == 0)   // marca de cada negra (sin numeros)
-            {
-                g.setColour ((st.on ? juce::Colour (0xff16161c) : dim).withMultipliedAlpha (alpha * 0.6f));
-                g.fillEllipse (c.getCentreX() - 2.0f, c.getCentreY() - 2.0f, 4.0f, 4.0f);
-            }
-        }
-        // Nota
+        // Nota (tambien prende y apaga el paso: apagado = celda vacia)
         {
             auto c = juce::Rectangle<float> (x, laneArea (LaneNote).getY(), cw, laneArea (LaneNote).getHeight()).reduced (1.5f, 0.0f);
             g.setColour (panel2.withMultipliedAlpha (alpha));
@@ -247,11 +237,16 @@ void ArpStepGrid::paint (juce::Graphics& g)
                 g.setColour (on.withMultipliedAlpha (0.85f));
                 g.fillRoundedRectangle (c, 3.0f);
                 g.setColour ((sounds ? juce::Colour (0xff16161c) : text).withMultipliedAlpha (alpha));
-                g.setFont (juce::FontOptions (cw < 26.0f ? 9.0f : 10.0f));
                 g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
                 g.drawFittedText (juce::String (chord::arp::toneNumber (st.note, colour)),
                                   c.toNearestInt(), juce::Justification::centred, 1, 0.7f);
             }
+            if (i % 4 == 0)   // marca de cada negra
+            {
+                g.setColour ((st.on ? juce::Colour (0xff16161c) : dim).withMultipliedAlpha (alpha * 0.6f));
+                g.fillEllipse (c.getX() + 3.0f, c.getY() + 3.0f, 3.5f, 3.5f);
+            }
+            if (i == playing) { g.setColour (text); g.drawRoundedRectangle (c.reduced (0.5f), 3.0f, 1.5f); }
         }
         // Octava: una barrita a la altura de la octava (-2 abajo, +2 arriba)
         {
@@ -300,7 +295,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
     {
         const float x = laneArea (0).getX() + (float) len * cw;
         g.setColour (violet.withAlpha (0.8f));
-        g.fillRect (juce::Rectangle<float> (x - 1.0f, laneArea (0).getY(), 2.0f, laneArea (numLanes - 1).getBottom() - laneArea (0).getY()));
+        g.fillRect (juce::Rectangle<float> (x - 1.0f, laneArea (LaneNote).getY(), 2.0f, laneArea (numLanes - 1).getBottom() - laneArea (LaneNote).getY()));
     }
 }
 
@@ -946,8 +941,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         voicingChordLabel.setText (proc.chordNameAt (d) + "  (" + proc.romanFor (d) + ")", juce::dontSendNotification);
     }
     addAndMakeVisible (voicingChordLabel);
-    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Paso: click para prender o apagar (arrastr\xc3\xa1 para varios). "
-                                                "Nota: click para elegir entre las notas del acorde (o arrastr\xc3\xa1 arriba/abajo). "
+    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Nota: click para elegir entre las notas del acorde (o arrastr\xc3\xa1 arriba/abajo); "
+                                                "en un paso vac\xc3\xado lo prende, y en la lista est\xc3\xa1 \"Apagar el paso\". "
                                                 "Octava y Largo: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
                                                 "Option + click: vuelve al valor por defecto (a la izquierda del rengl\xc3\xb3n, todos los pasos). "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
