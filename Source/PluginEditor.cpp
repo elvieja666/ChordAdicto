@@ -15,11 +15,11 @@ namespace
     const juce::Colour violet  { 0xffb39ddb };
 
     constexpr int W = 960, margin = 16, gap = 10;
-    constexpr int topH = 56, padComboH = 24;
+    constexpr int topH = 56, padComboH = 20;   // Acordes: 104 (pad) + 4 x (4 + 20) = 200
     constexpr int leftColW = 130;
     // pads cuadrados: el alto es igual al ancho de cada pad (7 pads a lo ancho, al lado de la columna Acordes)
     constexpr int padH = (W - 2 * margin - leftColW - gap - 6 * gap) / 7;
-    constexpr int sectionH = 138, arpH = 84 + 146;
+    constexpr int sectionH = 150, arpH = sectionH;   // Voicing y Arpegio: 150 cada una
 
     juce::Colour rhythmColour (int r)
     {
@@ -1209,31 +1209,42 @@ void ChordAdictoEditor::resized()
     // Arpegio
     sectionArp = area.removeFromTop (arpH);
     {
-        auto r = sectionArp.reduced (14, 0).withTrimmedTop (24).withTrimmedBottom (8);
-        auto arpRow = r.removeFromTop (44);
-        r.removeFromTop (8);
-        arpGrid.setBounds (r);
-        // los pasos arrancan en la misma vertical que los pads y la grilla de voicing
-        arpGrid.labelW = (float) (margin + leftColW + gap - r.getX());
+        // Arpegio compacto (mismo alto que Voicing):
+        //  - arriba, en la linea del titulo y desde la vertical de los pads: Latch, Funciones, deshacer/rehacer, Preset, Notas de X
+        //  - a la izquierda (debajo del titulo): Pasos, Velocidad, Octavas y Registro, con su nombre al lado
+        //  - la grilla de pasos, desde la vertical de los pads
+        const int stepsX = margin + leftColW + gap;
+        auto inner = sectionArp.reduced (14, 0);
+        auto topRow = juce::Rectangle<int> (stepsX, sectionArp.getY() + 4, inner.getRight() - stepsX, 22);
+        controls.at ("arpLatch")->control->setBounds (topRow.removeFromLeft (70));
+        topRow.removeFromLeft (4);
+        arpFunctionsBtn.setBounds (topRow.removeFromLeft (100));
+        topRow.removeFromLeft (4);
+        arpUndoBtn.setBounds (topRow.removeFromLeft (28));
+        topRow.removeFromLeft (2);
+        arpRedoBtn.setBounds (topRow.removeFromLeft (28));
+        topRow.removeFromLeft (8);
+        arpChordLabel.setBounds (topRow.removeFromRight (130));
+        topRow.removeFromRight (8);
+        arpPresetBtn.setBounds (topRow);
+        arpChordLabel.setJustificationType (juce::Justification::centredRight);
 
-        // los controles tambien arrancan en la vertical de los pads; a la izquierda queda "Notas de X"
+        auto left = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + 30, stepsX - gap - inner.getX(), sectionArp.getHeight() - 38);
+        const char* ids[] = { "arpSteps", "arpRate", "arpOctaves", "arpReg" };
+        const int rowH = 22, rowGap = (left.getHeight() - 4 * rowH) / 3;
+        for (int i = 0; i < 4; ++i)
         {
-            const int left = (int) arpGrid.labelW;
-            auto chordArea = arpRow.removeFromLeft (left);
-            arpChordLabel.setBounds (chordArea.withTrimmedTop (18).withTrimmedBottom (2).withTrimmedRight (8));
+            auto row = left.removeFromTop (rowH);
+            if (i < 3) left.removeFromTop (rowGap);
+            auto& c = *controls.at (ids[i]);
+            c.label->setJustificationType (juce::Justification::centredLeft);
+            c.label->setBounds (row.removeFromLeft (52));
+            c.control->setBounds (row);
         }
-        const std::pair<const char*, int> cols[] = {
-            { "arpSteps", 70 }, { "arpRate", 86 }, { "arpOctaves", 76 }, { "arpReg", 86 } };
-        for (auto& [id, w] : cols)
-            place (id, arpRow.removeFromLeft (w).withTrimmedRight (6));
-        controls.at ("arpLatch")->control->setBounds (arpRow.removeFromLeft (74).withTrimmedTop (16));
-        arpFunctionsBtn.setBounds (arpRow.removeFromLeft (100).withTrimmedTop (18).withTrimmedBottom (2));
-        arpRow.removeFromLeft (4);
-        arpUndoBtn.setBounds (arpRow.removeFromLeft (28).withTrimmedTop (18).withTrimmedBottom (2));
-        arpRow.removeFromLeft (2);
-        arpRedoBtn.setBounds (arpRow.removeFromLeft (28).withTrimmedTop (18).withTrimmedBottom (2));
-        arpRow.removeFromLeft (6);
-        arpPresetBtn.setBounds (arpRow.withTrimmedTop (18).withTrimmedBottom (2));
+
+        auto grid = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + 32, inner.getWidth(), sectionArp.getHeight() - 32 - 8);
+        arpGrid.setBounds (grid);
+        arpGrid.labelW = (float) (stepsX - grid.getX());
     }
 
 }
