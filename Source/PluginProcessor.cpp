@@ -75,7 +75,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
 
     choice ("key",     "Tonica",  keyNames, 9);
     choice ("scale",   "Escala",  namesOf (chord::numScales, chord::scaleName), chord::Menor);
-    choice ("trigOct", "Teclas",  triggerOctaves, 1);
+    choice ("trigOct", "Octava de acordes", triggerOctaves, 1);
     toggle ("majorV",  "V mayor", false);
     choice ("blackKeys", "Teclas negras", blackKeyModes, BlackPentatonic);
 
@@ -140,8 +140,10 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     Settings s;
     s.key          = (int) get ("key");
     s.scale        = (int) get ("scale");
-    s.triggerBase  = 36 + 12 * (int) get ("trigOct");
-    s.soundShift   = s.triggerBase - 48;   // la octava de acordes tambien sube o baja el sonido (C2 = sin cambio)
+    // Los acordes se tocan siempre en la octava de C3 (60-71). "Octava de acordes" elige en que octava
+    // suenan (C2 = sin cambio), asi no hay que moverse por el teclado.
+    s.triggerBase  = triggerKeysBase;
+    s.soundShift   = 12 * ((int) get ("trigOct") - 1);
     s.majorV       = get ("majorV") > 0.5f;
     s.blackKeys    = (int) get ("blackKeys");
     for (int d = 0; d < numDegrees; ++d)
@@ -502,7 +504,7 @@ std::vector<int> ChordAdictoProcessor::blackKeyNotes (const Settings& s, int not
 {
     const int idx = blackKeyIndex (note % 12);
     if (idx < 0) return {};
-    const int octaveC = note - note % 12;   // el C de la octava donde tocaste
+    const int octaveC = 48 + s.soundShift;   // el C de la octava donde suenan los acordes
     std::vector<int> out;
     auto add = [&out] (int n) { if (n >= 0 && n <= 127) out.push_back (n); };
 
@@ -887,7 +889,7 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 {
                     const int note = m.getNoteNumber();
                     const int ch = m.getChannel();
-                    // Solo la octava de "Teclas de acordes": blancas = acordes, negras = segun "Teclas negras".
+                    // Solo la octava de C3: blancas = acordes, negras = segun "Teclas negras".
                     // El resto del teclado pasa tal cual (para tocar la melodia en la misma pista).
                     // Al soltar se deshace lo que se hizo al apretar (aunque mientras tanto cambie la octava
                     // de acordes o el modo de las negras): si no, quedaban notas colgadas.

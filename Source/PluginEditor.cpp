@@ -745,7 +745,10 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     // Arriba
     combo ("key", juce::CharPointer_UTF8 ("T\xc3\xb3nica"));
     combo ("scale", "Escala");
-    combo ("trigOct", "Teclas de acordes");
+    combo ("trigOct", "Octava de acordes");
+    dynamic_cast<juce::ComboBox&> (*controls.at ("trigOct")->control).setTooltip (juce::String::fromUTF8 (
+        "En qu\xc3\xa9 octava suenan los acordes. Se tocan siempre en las teclas de C3 (blancas: acordes; negras: seg\xc3\xban Teclas negras); "
+        "el resto del teclado pasa tal cual."));
     combo ("blackKeys", "Teclas negras");
     toggle ("majorV", "V mayor");
     static_cast<juce::ToggleButton*> (controls.at ("majorV")->control.get())->setTooltip ("En Menor o D\xc3\xb3rica: el v pasa a ser mayor (Em -> E, Em7 -> E7). El resto de los acordes no cambia.");

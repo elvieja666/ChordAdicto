@@ -61,6 +61,7 @@ public:
     int  colourFor (int degree) const;
     int  rhythmFor (int degree) const;
     int  triggerBaseNote() const;
+    static constexpr int triggerKeysBase = 60;   // C3 (como en Logic): la octava donde se tocan los acordes
 
     // Pads de la interfaz (se escuchan por el instrumento de la pista)
     void uiPress (int degree);
@@ -153,7 +154,7 @@ private:
     struct Settings
     {
         int key = 9, scale = chord::Menor, triggerBase = 48;
-        int soundShift = 0;   // semitonos que corre el sonido segun "Teclas de acordes"
+        int soundShift = 0;   // semitonos que corre el sonido segun "Octava de acordes"
         bool majorV = false;
         int blackKeys = 0;   // Pentatonica, Bajo del acorde, Acordes prestados, Pasan tal cual, Apagadas
         std::array<int, numDegrees> colour {}, rhythm {}, placement {};   // placement: Normal o Voice leading

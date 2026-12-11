@@ -10,7 +10,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 
 1. Cargá Chord Adicto en el slot **MIDI FX** de una pista de instrumento.
 2. Elegí **Tónica** y **Escala**.
-3. Tocá las teclas blancas de la octava de **Teclas de acordes** (por defecto **C2 a B2**): C = I, D = ii, E = iii… hasta B = vii. El resto del teclado pasa tal cual, así tocás la melodía en la misma pista.
+3. Tocá las teclas blancas de **C3 a B3** (siempre esa octava, C3 = 60 como en Logic): C = I, D = ii, E = iii… hasta B = vii. El resto del teclado pasa tal cual, así tocás la melodía en la misma pista.
 4. Las **teclas negras de esa octava** (C# D# F# G# A#) hacen lo que elijas en **Teclas negras**:
    - **Pentatónica** (por defecto): una nota de la pentatónica de la tonalidad por tecla, para tocar melodías sin salirte. En Mayor es la pentatónica mayor (1 2 3 5 6); en las demás escalas, la menor (1 b3 4 5 b7). Suena una octava arriba de la de acordes.
    - **Bajo del acorde**: Fund, 3ra, 5ta, 7ma y 8va del último acorde que tocaste, en la octava de acordes (ideal para el 808).
@@ -27,7 +27,7 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 |---|---|---|
 | Arriba | **Tónica / Escala** | Mayor, Menor, Dórica, Frigia o Menor armónica (V mayor, III aumentado y vii° disminuido: Am – F – E, Fm – Db – C). |
 | | **V mayor** | En Menor o Dórica, el v pasa a ser mayor (Em → E, Em7 → E7) y el resto de los acordes no cambia. Sirve para Am – C – G – E, donde hace falta el G del VII y el E mayor a la vez. El arpegio sobre el V también usa la sensible (G#). |
-| | **Teclas de acordes** | Qué octava dispara los acordes (C1 a C4, con C3 = 60 como en Logic). **También corre el sonido**: en C2 suena como está armado, en C3 todo una octava más arriba, en C1 una más abajo (acordes, arpegio, teclas negras y lo que arrastrás a la pista). |
+| | **Octava de acordes** | En qué octava **suenan** los acordes (C1 a C4). Se tocan siempre en las teclas de C3, así no tenés que moverte por el teclado: en C2 suena como está armado, en C3 todo una octava más arriba, en C1 una más abajo (acordes, arpegio, teclas negras y lo que arrastrás a la pista). |
 | Pads | **Color** (combo de arriba) | Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, para ese acorde. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
 | | **Voice leading** (segundo renglón, botón) | Prendido: la inversión más cercana al i (siempre la misma). Apagado: posición fundamental, en orden del i al VII. Para mover notas de octava (o todo el acorde), usá el editor de Voicing. El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
 | | **Ritmo** (cuarto renglón) | *Sostenido*, *Strum* o *Arpegio*, para cada acorde por separado. |
