@@ -68,8 +68,6 @@ private:
     ChordAdictoProcessor& proc;
     int dragLane = -1, dragStep = -1;
     bool paintOn = true;          // renglon Paso: arrastrando se prenden o apagan todos igual
-    float dragStartY = 0.0f;
-    int dragStartIndex = 0;       // renglon Nota: posicion en la lista de notas del color
 public:
     float labelW = 62.0f;         // ancho de los nombres de los renglones (los pasos arrancan despues)
 private:

@@ -363,19 +363,14 @@ void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
             proc.setArpStep (dragStep, st);
             if (paintOn && dragStep >= proc.arpLength()) proc.setArpLength (dragStep + 1);
             break;
-        case LaneNote:
+        case LaneNote:   // click izquierdo: prende o apaga el paso (arrastrando, varios); click derecho: lista de notas
         {
             const auto notes = chord::arp::colourNotes (shownColour());
-            auto it = std::find (notes.begin(), notes.end(), st.note);
-            dragStartIndex = it == notes.end() ? 0 : (int) (it - notes.begin());
-            dragStartY = e.position.y;
-            if (! st.on)
-            {
-                st.on = true;
-                if (it == notes.end()) st.note = notes.front();
-                proc.setArpStep (dragStep, st);
-                if (dragStep >= proc.arpLength()) proc.setArpLength (dragStep + 1);
-            }
+            paintOn = ! st.on;
+            st.on = paintOn;
+            if (paintOn && std::find (notes.begin(), notes.end(), st.note) == notes.end()) st.note = notes.front();
+            proc.setArpStep (dragStep, st);
+            if (paintOn && dragStep >= proc.arpLength()) proc.setArpLength (dragStep + 1);
             break;
         }
         default:
@@ -402,15 +397,18 @@ void ArpStepGrid::mouseDrag (const juce::MouseEvent& e)
                 repaint();
             }
             break;
-        case LaneNote:   // arrastrar arriba/abajo recorre las notas del color
-        {
-            const auto notes = chord::arp::colourNotes (shownColour());
-            const int idx = juce::jlimit (0, (int) notes.size() - 1,
-                                          dragStartIndex + (int) std::round ((dragStartY - e.position.y) / 12.0f));
-            auto st = proc.getArpStep (dragStep);
-            if (st.note != notes[(size_t) idx]) { st.note = notes[(size_t) idx]; proc.setArpStep (dragStep, st); repaint(); }
+        case LaneNote:   // pintar prendido/apagado
+            if (step >= 0 && proc.getArpStep (step).on != paintOn)
+            {
+                auto st = proc.getArpStep (step);
+                st.on = paintOn;
+                const auto notes = chord::arp::colourNotes (shownColour());
+                if (paintOn && std::find (notes.begin(), notes.end(), st.note) == notes.end()) st.note = notes.front();
+                proc.setArpStep (step, st);
+                if (paintOn && step >= proc.arpLength()) proc.setArpLength (step + 1);
+                repaint();
+            }
             break;
-        }
         default:         // octava y largo: se dibujan arrastrando
             if (step >= 0) setFromY (dragLane, step, e.position.y);
             break;
@@ -419,9 +417,7 @@ void ArpStepGrid::mouseDrag (const juce::MouseEvent& e)
 
 void ArpStepGrid::mouseUp (const juce::MouseEvent& e)
 {
-    // Nota: click izquierdo sin arrastrar = lista de notas del acorde para elegir
-    if (dragLane == LaneNote && dragStep >= 0 && ! e.mods.isPopupMenu() && e.getDistanceFromDragStart() < 4)
-        showNoteMenu (dragStep);
+    juce::ignoreUnused (e);
     dragLane = -1;
 }
 
@@ -926,8 +922,8 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         voicingChordLabel.setText (proc.chordNameAt (d) + "  (" + proc.romanFor (d) + ")", juce::dontSendNotification);
     }
     addAndMakeVisible (voicingChordLabel);
-    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Nota: click para elegir entre las notas del acorde (o arrastr\xc3\xa1 arriba/abajo); "
-                                                "en un paso vac\xc3\xado lo prende, y en la lista est\xc3\xa1 \"Apagar el paso\". "
+    arpGrid.setTooltip (juce::CharPointer_UTF8 ("Nota: click izquierdo prende o apaga el paso (arrastrando, varios); "
+                                                "click derecho abre la lista de notas del acorde. La rueda tambi\xc3\xa9n cambia la nota. "
                                                 "Octava: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
                                                 "Option + click: vuelve al valor por defecto (a la izquierda del rengl\xc3\xb3n, todos los pasos). "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
