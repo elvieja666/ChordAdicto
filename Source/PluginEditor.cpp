@@ -1223,6 +1223,8 @@ void ChordAdictoEditor::resized()
         auto arpRow = r.removeFromTop (44);
         r.removeFromTop (8);
         arpGrid.setBounds (r);
+        // los pasos arrancan en la misma vertical que los pads y la grilla de voicing
+        arpGrid.labelW = (float) (margin + leftColW + gap - r.getX());
 
         const std::pair<const char*, int> cols[] = {
             { "arpSteps", 70 }, { "arpRate", 86 }, { "arpOctaves", 76 }, { "arpReg", 86 } };
