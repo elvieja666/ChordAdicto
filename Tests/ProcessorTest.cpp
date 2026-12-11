@@ -1259,6 +1259,32 @@ int main()
         }
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         check (ed != nullptr && ed->getWidth() > 0, "Editor");
+        if (const char* dumpPath = std::getenv ("DUMP_BOUNDS"))   // para dibujar el wireframe con las medidas reales
+        {
+            juce::String out = "W " + juce::String (ed->getWidth()) + " " + juce::String (ed->getHeight()) + "\n";
+            std::function<void (juce::Component&, juce::Point<int>)> walk = [&] (juce::Component& c, juce::Point<int> off)
+            {
+                for (auto* k : c.getChildren())
+                {
+                    if (! k->isVisible()) continue;
+                    const auto b = k->getBounds() + off;
+                    juce::String kind = "comp";
+                    if (dynamic_cast<juce::ComboBox*> (k)) kind = "combo";
+                    else if (dynamic_cast<juce::Slider*> (k)) kind = "slider";
+                    else if (dynamic_cast<juce::ToggleButton*> (k)) kind = "check";
+                    else if (dynamic_cast<juce::Button*> (k)) kind = "button";
+                    else if (dynamic_cast<juce::Label*> (k)) kind = "label";
+                    juce::String txt;
+                    if (auto* l = dynamic_cast<juce::Label*> (k)) txt = l->getText();
+                    if (auto* bt = dynamic_cast<juce::Button*> (k)) txt = bt->getButtonText();
+                    if (auto* cb = dynamic_cast<juce::ComboBox*> (k)) txt = cb->getText();
+                    out << kind << " " << b.getX() << " " << b.getY() << " " << b.getWidth() << " " << b.getHeight() << " " << txt.replaceCharacter ('\n', ' ') << "\n";
+                    if (kind == "comp") walk (*k, b.getPosition());
+                }
+            };
+            walk (*ed, {});
+            juce::File (dumpPath).replaceWithText (out);
+        }
 
         // Option + click vuelve cada control a su valor por defecto
         {
