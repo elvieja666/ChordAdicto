@@ -1144,23 +1144,24 @@ void ChordAdictoEditor::resized()
     auto leftCol = padRow.removeFromLeft (leftColW);
     padRow.removeFromLeft (gap);
     {
-        auto c = leftCol;
+        // columna izquierda: de 30 a 146, igual que en Voicing y Arpegio
+        auto c = leftCol.withTrimmedLeft (14);
         const int colourRowY = c.getY() + padH + 4;
         const int rhythmRowY = colourRowY + padComboH + 4;
-        allColours.setBounds (c.getX() + 10, colourRowY, c.getWidth() - 20, padComboH);
-        allVL.setBounds (c.getX() + 10, rhythmRowY, c.getWidth() - 20, padComboH);   // segundo: voice leading
+        allColours.setBounds (c.getX(), colourRowY, c.getWidth(), padComboH);
+        allVL.setBounds (c.getX(), rhythmRowY, c.getWidth(), padComboH);   // segundo: voice leading
         {
-            auto r3 = juce::Rectangle<int> (c.getX() + 10, rhythmRowY + padComboH + 4, c.getWidth() - 20, padComboH);   // tercero: Abierto / Bajo
+            auto r3 = juce::Rectangle<int> (c.getX(), rhythmRowY + padComboH + 4, c.getWidth(), padComboH);   // tercero: Abierto / Bajo
             const int half = (r3.getWidth() - 4) / 2;
             allOpen.setBounds (r3.removeFromLeft (half));
             r3.removeFromLeft (4);
             allBass.setBounds (r3);
         }
-        allRhythms.setBounds (c.getX() + 10, rhythmRowY + 2 * (padComboH + 4), c.getWidth() - 20, padComboH);   // cuarto: ritmo
-        allColoursLabel.setBounds (c.getX() + 8, colourRowY - 20, c.getWidth() - 16, 18);
+        allRhythms.setBounds (c.getX(), rhythmRowY + 2 * (padComboH + 4), c.getWidth(), padComboH);   // cuarto: ritmo
+        allColoursLabel.setBounds (c.getX(), colourRowY - 20, c.getWidth(), 18);
 
         // Strum, en la columna de Acordes (debajo del titulo)
-        auto st = juce::Rectangle<int> (c.getX() + 12, c.getY(), c.getWidth() - 22, colourRowY - 22 - c.getY());
+        auto st = juce::Rectangle<int> (c.getX(), c.getY(), c.getWidth(), colourRowY - 22 - c.getY());
         auto& strum = *controls.at ("strum");
         {
             auto labelRow = st.removeFromTop (18);
