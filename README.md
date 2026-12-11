@@ -71,7 +71,7 @@ El arpegio arranca con 16 pasos en la fundamental (también *Funciones → Reini
 
 El arpegio sigue el tempo del proyecto, en la grilla de la velocidad elegida. **Cada vez que tocás un acorde, el patrón arranca desde el paso 1** (en el próximo paso de la grilla, o en el que acaba de pasar si tocaste apenas tarde), con el transporte andando o parado.
 
-Suena **un solo arpegio a la vez**: si apretás otro acorde mientras uno sigue sonando, el nuevo lo reemplaza y el ritmo sigue sin cortarse. Al soltar la tecla **con el transporte andando** (por ejemplo, reproduciendo MIDI grabado), el arp sigue **media negra más**: si en ese rato entra otro acorde, empalma sin hueco; si no, se apaga solo. **Con el transporte parado** se corta en el momento en que soltás.
+Suena **un solo arpegio a la vez**: si apretás otro acorde mientras uno sigue sonando, el nuevo lo reemplaza y el ritmo sigue sin cortarse. Al soltar la tecla el arp **se corta en el momento**, con el transporte andando o parado (salvo con *Latch*).
 
 Colores de los pads: verde = sostenido, naranja = strum, violeta = arpegio.
 

@@ -224,7 +224,6 @@ private:
         }
     };
     const BlockTiming* curTiming = nullptr;   // tiempo del bloque que se esta procesando
-    static constexpr double arpReleaseGrace = 0.5;   // negras que el arp sigue despues de soltar la tecla
     static constexpr double jumpTolerance = 0.05;    // negras: retroceso minimo para contarlo como salto
 
     enum { idUiBase = 100000 };

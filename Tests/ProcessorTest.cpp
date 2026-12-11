@@ -71,7 +71,7 @@ static void setPattern (ChordAdictoProcessor& p, const std::vector<Col>& cols)
     p.setArpLanes (chord::arp::lanesFromRoll (r), (int) cols.size());
 }
 
-// Deja terminar lo que quedo sonando (arps soltados, con su media negra) antes de la prueba siguiente
+// Deja terminar lo que quedo sonando antes de la prueba siguiente
 static void flush (ChordAdictoProcessor& p, FakePlayHead& ph, juce::int64& clock)
 {
     ph.playing = false;
@@ -772,7 +772,7 @@ int main()
             const auto base = clock;
             std::vector<Ev> evs;
             for (auto& e : in) evs.push_back ({ e.first + base, e.second });
-            auto out = run (p, &ph, evs, 420, clock);   // 2 compases + la media negra de despues
+            auto out = run (p, &ph, evs, 420, clock);   // 2 compases y un poco mas
             ph.playing = false;
             std::vector<double> steps;
             for (auto& e : out) if (e.m.isNoteOn()) steps.push_back ((double) (e.t - base) / 6000.0);
@@ -795,12 +795,12 @@ int main()
         }
         {
             auto [out, st] = play ({ { 0, on (60) }, { bar - 9000, off (60) }, { bar, on (62) }, { 2 * bar - 10, off (62) } });
-            check (has (st, 15) && has (st, 16) && ! dupes (st) && countOns (out) == countOffs (out),
-                   "Grabado: soltado un poco antes, el arp sigue hasta el acorde siguiente (sin hueco)");
+            check (has (st, 14) && ! has (st, 15) && has (st, 16) && ! dupes (st) && countOns (out) == countOffs (out),
+                   "Grabado: soltado un poco antes, el arp para ahi y el acorde siguiente arranca en su lugar");
         }
         {
-            auto [out, st] = play ({ { 0, on (60) }, { 4 * 6000 + 10, off (60) } });
-            check (! has (st, 7) && countOns (out) == countOffs (out), "Grabado: soltado sin otro acorde, se apaga a la media negra");
+            auto [out, st] = play ({ { 0, on (60) }, { 4 * 6000 + 3000, off (60) } });
+            check (has (st, 4) && ! has (st, 5) && countOns (out) == countOffs (out), "Grabado: soltado sin otro acorde, se apaga al soltar");
         }
         setParam (p, "rhy2", chord::Sostenido);
     }
@@ -834,7 +834,7 @@ int main()
                 if (e.m.isNoteOn()) { ++ons; onAt[e.m.getNoteNumber()] = e.t; }
                 else if (e.m.isNoteOff() && onAt.count (e.m.getNoteNumber()))
                 {
-                    if (e.t - onAt[e.m.getNoteNumber()] < 4000) ++shortNotes;   // un paso = 6000 muestras
+                    if (e.t - onAt[e.m.getNoteNumber()] < 4000 && e.t < base + 380 * 512) ++shortNotes;   // un paso = 6000 muestras (la que corta el soltar no cuenta)
                     onAt.erase (e.m.getNoteNumber());
                 }
             }
@@ -862,8 +862,11 @@ int main()
             out.insert (out.end(), more.begin(), more.end());
             juce::int64 lastOn = -1; for (auto& e : out) if (e.m.isNoteOn()) lastOn = e.t;
             if (playing == 1)
-                check (lastOn > relT && lastOn - relT < 12000 && countOns (out) == countOffs (out),
-                       "Soltar con el transporte andando: sigue media negra y se apaga solo");
+            {
+                juce::int64 lastOff = -1; for (auto& e : out) if (e.m.isNoteOff()) lastOff = e.t;
+                check (lastOn < relT && lastOff <= relT + 512 && countOns (out) == countOffs (out),
+                       "Soltar con el transporte andando: se corta en el momento, igual que parado");
+            }
             ph.playing = false; run (p, &ph, {}, 5, clock);
         }
     }
