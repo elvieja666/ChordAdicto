@@ -816,7 +816,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     }
     arpChordLabel.setFont (juce::FontOptions (12.0f));
     arpChordLabel.setColour (juce::Label::textColourId, dim);
-    arpChordLabel.setJustificationType (juce::Justification::centredRight);
+    arpChordLabel.setJustificationType (juce::Justification::centredLeft);
     arpChordLabel.setText ("Notas de " + proc.chordNameAt (juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load())),
                            juce::dontSendNotification);
     addAndMakeVisible (arpChordLabel);
@@ -1216,19 +1216,24 @@ void ChordAdictoEditor::resized()
         // los pasos arrancan en la misma vertical que los pads y la grilla de voicing
         arpGrid.labelW = (float) (margin + leftColW + gap - r.getX());
 
+        // los controles tambien arrancan en la vertical de los pads; a la izquierda queda "Notas de X"
+        {
+            const int left = (int) arpGrid.labelW;
+            auto chordArea = arpRow.removeFromLeft (left);
+            arpChordLabel.setBounds (chordArea.withTrimmedTop (18).withTrimmedBottom (2).withTrimmedRight (8));
+        }
         const std::pair<const char*, int> cols[] = {
             { "arpSteps", 70 }, { "arpRate", 86 }, { "arpOctaves", 76 }, { "arpReg", 86 } };
         for (auto& [id, w] : cols)
             place (id, arpRow.removeFromLeft (w).withTrimmedRight (6));
-        controls.at ("arpLatch")->control->setBounds (arpRow.removeFromLeft (80).withTrimmedTop (16));
+        controls.at ("arpLatch")->control->setBounds (arpRow.removeFromLeft (74).withTrimmedTop (16));
         arpFunctionsBtn.setBounds (arpRow.removeFromLeft (100).withTrimmedTop (18).withTrimmedBottom (2));
         arpRow.removeFromLeft (4);
         arpUndoBtn.setBounds (arpRow.removeFromLeft (28).withTrimmedTop (18).withTrimmedBottom (2));
         arpRow.removeFromLeft (2);
         arpRedoBtn.setBounds (arpRow.removeFromLeft (28).withTrimmedTop (18).withTrimmedBottom (2));
         arpRow.removeFromLeft (6);
-        arpPresetBtn.setBounds (arpRow.removeFromLeft (200).withTrimmedTop (18).withTrimmedBottom (2));
-        arpChordLabel.setBounds (arpRow.withTrimmedTop (18).withTrimmedBottom (2));
+        arpPresetBtn.setBounds (arpRow.withTrimmedTop (18).withTrimmedBottom (2));
     }
 
 }
