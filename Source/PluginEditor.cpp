@@ -18,9 +18,9 @@ namespace
     constexpr int topH = 56, padComboH = 20;
     // Dentro de cada seccion: 5 de margen a los costados y abajo; columna izquierda de 116; 5 entre la columna
     // y el contenido (pads, grilla de voicing, pasos del arp)
-    constexpr int inset = 5, colW = 116, colGap = 5, space = 5;
+    constexpr int inset = 5, colW = 90, colGap = 5, space = 5;   // columna izquierda tan ancha como un pad
     constexpr int contentX = margin + inset + colW + colGap;      // 142: donde empiezan pads, grilla y pasos
-    constexpr int padH = 90;   // pads de 90 x 90
+    constexpr int padH = colW;   // pads de 90 x 90 (igual que el ancho de la columna izquierda)
     constexpr int sectionH = 150, arpH = sectionH;   // Voicing y Arpegio: 150 cada una
     constexpr int headerH = 32;   // renglon del titulo de cada seccion (en Arpegio lleva Latch, Funciones, Preset...)
     // Acordes: titulo + 5 + pad 90 + 5 + 4 renglones de 20 con 5 entre ellos + 5 = 32 + 200
@@ -1245,16 +1245,17 @@ void ChordAdictoEditor::resized()
         arpChordLabel.setJustificationType (juce::Justification::centredRight);
 
         auto left = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH, colW, sectionArp.getHeight() - headerH - space);
+        // (columna angosta: el nombre arriba de cada combo)
         const char* ids[] = { "arpSteps", "arpRate", "arpOctaves", "arpReg" };
-        const int rowH = 22, rowGap = (left.getHeight() - 4 * rowH) / 3;
+        const int labelH = 11, rowH = left.getHeight() / 4;
         for (int i = 0; i < 4; ++i)
         {
             auto row = left.removeFromTop (rowH);
-            if (i < 3) left.removeFromTop (rowGap);
             auto& c = *controls.at (ids[i]);
-            c.label->setJustificationType (juce::Justification::centredLeft);
-            c.label->setBounds (row.removeFromLeft (52));
-            c.control->setBounds (row);
+            c.label->setJustificationType (juce::Justification::bottomLeft);
+            c.label->setFont (juce::FontOptions (10.5f));
+            c.label->setBounds (row.removeFromTop (labelH));
+            c.control->setBounds (row.withTrimmedBottom (1));
         }
 
         auto grid = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH, inner.getWidth(), sectionArp.getHeight() - headerH - space);
