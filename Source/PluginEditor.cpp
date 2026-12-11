@@ -15,13 +15,16 @@ namespace
     const juce::Colour violet  { 0xffb39ddb };
 
     constexpr int W = 960, margin = 16, gap = 10;
-    constexpr int topH = 56, padComboH = 20;   // Acordes: 104 (pad) + 4 x (4 + 20) = 200
-    constexpr int leftColW = 130;
-    // pads cuadrados: el alto es igual al ancho de cada pad (7 pads a lo ancho, al lado de la columna Acordes)
-    constexpr int padH = 100;   // pads de 100 x 100
+    constexpr int topH = 56, padComboH = 20;
+    // Dentro de cada seccion: 5 de margen a los costados y abajo; columna izquierda de 116; 5 entre la columna
+    // y el contenido (pads, grilla de voicing, pasos del arp)
+    constexpr int inset = 5, colW = 116, colGap = 5, space = 5;
+    constexpr int contentX = margin + inset + colW + colGap;      // 142: donde empiezan pads, grilla y pasos
+    constexpr int padH = 90;   // pads de 90 x 90
     constexpr int sectionH = 150, arpH = sectionH;   // Voicing y Arpegio: 150 cada una
     constexpr int headerH = 32;   // renglon del titulo de cada seccion (en Arpegio lleva Latch, Funciones, Preset...)
-    constexpr int acordesH = headerH + padH + 4 * (padComboH + 4) + 8;   // Acordes: titulo + pads y sus 4 renglones
+    // Acordes: titulo + 5 + pad 90 + 5 + 4 renglones de 20 con 5 entre ellos + 5 = 32 + 200
+    constexpr int acordesH = headerH + space + padH + space + 4 * padComboH + 3 * space + space;
 
     juce::Colour rhythmColour (int r)
     {
@@ -1098,7 +1101,7 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
         g.setColour (c);
         g.fillRoundedRectangle (r.toFloat().withWidth (4.0f), 2.0f);
         g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        g.drawText (title, r.reduced (14, 6).removeFromTop (16), juce::Justification::centredLeft);
+        g.drawText (title, r.reduced (inset + 5, 6).removeFromTop (16), juce::Justification::centredLeft);
     };
     section (sectionAcorde,  "ACORDES", green);
     section (sectionVoicing, "VOICING", accent);
@@ -1139,25 +1142,35 @@ void ChordAdictoEditor::resized()
     // Pads, con la columna de "color de todos" a la izquierda
     // Acordes: de punta a punta, con su renglon de titulo arriba (como Voicing y Arpegio)
     sectionAcorde = area.removeFromTop (acordesH);
-    auto padRow = sectionAcorde.withTrimmedTop (headerH).withTrimmedBottom (8);
-    padRow.removeFromRight (14);
-    auto leftCol = padRow.removeFromLeft (leftColW);
-    padRow.removeFromLeft (gap);
+    auto padRow = sectionAcorde.withTrimmedTop (headerH + space).withTrimmedBottom (space).reduced (inset, 0);
+    auto leftCol = padRow.removeFromLeft (colW);
+    padRow.removeFromLeft (colGap);
+    // los 4 renglones de abajo (color, voice leading, abierto/bajo, ritmo), comunes a la columna y a cada pad
+    auto comboRows = [] (juce::Rectangle<int> col, auto&& place)
     {
-        // columna izquierda: de 30 a 146, igual que en Voicing y Arpegio
-        auto c = leftCol.withTrimmedLeft (14);
-        const int colourRowY = c.getY() + padH + 4;
-        const int rhythmRowY = colourRowY + padComboH + 4;
-        allColours.setBounds (c.getX(), colourRowY, c.getWidth(), padComboH);
-        allVL.setBounds (c.getX(), rhythmRowY, c.getWidth(), padComboH);   // segundo: voice leading
+        for (int i = 0; i < 4; ++i)
         {
-            auto r3 = juce::Rectangle<int> (c.getX(), rhythmRowY + padComboH + 4, c.getWidth(), padComboH);   // tercero: Abierto / Bajo
-            const int half = (r3.getWidth() - 4) / 2;
-            allOpen.setBounds (r3.removeFromLeft (half));
-            r3.removeFromLeft (4);
-            allBass.setBounds (r3);
+            place (i, col.removeFromTop (padComboH));
+            col.removeFromTop (space);
         }
-        allRhythms.setBounds (c.getX(), rhythmRowY + 2 * (padComboH + 4), c.getWidth(), padComboH);   // cuarto: ritmo
+    };
+    auto splitHalf = [] (juce::Rectangle<int> r, juce::Component& a, juce::Component& b)
+    {
+        const int half = (r.getWidth() - space) / 2;
+        a.setBounds (r.removeFromLeft (half));
+        r.removeFromLeft (space);
+        b.setBounds (r);
+    };
+    {
+        auto c = leftCol;
+        const int colourRowY = c.getY() + padH + space;
+        comboRows (c.withTop (colourRowY), [&] (int i, juce::Rectangle<int> r)
+        {
+            if (i == 0) allColours.setBounds (r);
+            if (i == 1) allVL.setBounds (r);
+            if (i == 2) splitHalf (r, allOpen, allBass);
+            if (i == 3) allRhythms.setBounds (r);
+        });
         allColoursLabel.setBounds (c.getX(), colourRowY - 20, c.getWidth(), 18);
 
         // Strum, en la columna de Acordes (debajo del titulo)
@@ -1177,24 +1190,20 @@ void ChordAdictoEditor::resized()
         if (auto* cb = dynamic_cast<juce::ComboBox*> (controls.at ("strumDir")->control.get()))
             cb->setTooltip (juce::String::fromUTF8 ("Direcci\xc3\xb3n del strum: de la nota m\xc3\xa1s grave a la m\xc3\xa1s aguda (Arriba) o al rev\xc3\xa9s (Abajo)."));
     }
-    // pads de 100 x 100 repartidos de punta a punta (el primero en la vertical de la grilla, el ultimo en el borde derecho)
+    // pads de 90 x 90 repartidos de punta a punta (el primero en la vertical de la grilla, el ultimo en el borde derecho)
     const int padW = padH, padRowX = padRow.getX(), padSpan = padRow.getWidth() - padW;
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
     {
         auto col = padRow.withX (padRowX + (int) std::lround (padSpan * d / (double) (ChordAdictoProcessor::numDegrees - 1))).withWidth (padW);
         pads[(size_t) d]->setBounds (col.removeFromTop (padH));
-        col.removeFromTop (4);
-        controls.at (degreeId ("chordCol", d))->control->setBounds (col.removeFromTop (padComboH));
-        col.removeFromTop (4);
-        controls.at (degreeId ("place", d))->control->setBounds (col.removeFromTop (padComboH));
-        col.removeFromTop (4);
-        auto r3 = col.removeFromTop (padComboH);   // tercero: Abierto / Bajo
-        const int half = (r3.getWidth() - 4) / 2;
-        controls.at (degreeId ("open", d))->control->setBounds (r3.removeFromLeft (half));
-        r3.removeFromLeft (4);
-        controls.at (degreeId ("bass", d))->control->setBounds (r3);
-        col.removeFromTop (4);
-        controls.at (degreeId ("rhy", d))->control->setBounds (col.removeFromTop (padComboH));   // cuarto: ritmo
+        col.removeFromTop (space);
+        comboRows (col, [&] (int i, juce::Rectangle<int> r)
+        {
+            if (i == 0) controls.at (degreeId ("chordCol", d))->control->setBounds (r);
+            if (i == 1) controls.at (degreeId ("place", d))->control->setBounds (r);
+            if (i == 2) splitHalf (r, *controls.at (degreeId ("open", d))->control, *controls.at (degreeId ("bass", d))->control);
+            if (i == 3) controls.at (degreeId ("rhy", d))->control->setBounds (r);
+        });
     }
 
     area.removeFromTop (gap);
@@ -1203,10 +1212,10 @@ void ChordAdictoEditor::resized()
     auto row = area.removeFromTop (sectionH);
     sectionVoicing = row;   // de punta a punta
     {
-        auto r = sectionVoicing.reduced (14, 0).withTrimmedTop (headerH).withTrimmedBottom (8);
-        auto left = r.removeFromLeft (leftColW - 14);
+        auto r = sectionVoicing.reduced (inset, 0).withTrimmedTop (headerH).withTrimmedBottom (space);
+        auto left = r.removeFromLeft (colW);
         voicingChordLabel.setBounds (left.removeFromTop (24));
-        r.removeFromLeft (gap);
+        r.removeFromLeft (colGap);
         voicingEditor.setBounds (r);
     }
 
@@ -1219,8 +1228,8 @@ void ChordAdictoEditor::resized()
         //  - arriba, en la linea del titulo y desde la vertical de los pads: Latch, Funciones, deshacer/rehacer, Preset, Notas de X
         //  - a la izquierda (debajo del titulo): Pasos, Velocidad, Octavas y Registro, con su nombre al lado
         //  - la grilla de pasos, desde la vertical de los pads
-        const int stepsX = margin + leftColW + gap;
-        auto inner = sectionArp.reduced (14, 0);
+        const int stepsX = contentX;
+        auto inner = sectionArp.reduced (inset, 0);
         auto topRow = juce::Rectangle<int> (stepsX, sectionArp.getY() + 4, inner.getRight() - stepsX, 22);
         controls.at ("arpLatch")->control->setBounds (topRow.removeFromLeft (70));
         topRow.removeFromLeft (4);
@@ -1235,7 +1244,7 @@ void ChordAdictoEditor::resized()
         arpPresetBtn.setBounds (topRow);
         arpChordLabel.setJustificationType (juce::Justification::centredRight);
 
-        auto left = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH, stepsX - gap - inner.getX(), sectionArp.getHeight() - headerH - 8);
+        auto left = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH, colW, sectionArp.getHeight() - headerH - space);
         const char* ids[] = { "arpSteps", "arpRate", "arpOctaves", "arpReg" };
         const int rowH = 22, rowGap = (left.getHeight() - 4 * rowH) / 3;
         for (int i = 0; i < 4; ++i)
@@ -1248,7 +1257,7 @@ void ChordAdictoEditor::resized()
             c.control->setBounds (row);
         }
 
-        auto grid = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH, inner.getWidth(), sectionArp.getHeight() - headerH - 8);
+        auto grid = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH, inner.getWidth(), sectionArp.getHeight() - headerH - space);
         arpGrid.setBounds (grid);
         arpGrid.labelW = (float) (stepsX - grid.getX());
     }
