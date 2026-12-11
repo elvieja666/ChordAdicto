@@ -3,6 +3,28 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "Theme.h"
+
+// El estilo de Node: monocromo, lineas finas, esquinas rectas, JetBrains Mono, mayusculas espaciadas
+class MonoLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    MonoLookAndFeel();
+    juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
+    juce::Font getTextButtonFont (juce::TextButton&, int) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool over, bool down) override;
+    void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+    juce::Font getPopupMenuFont() override;
+    void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
+    void drawLabel (juce::Graphics&, juce::Label&) override;
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float, float,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
+    juce::Label* createSliderTextBox (juce::Slider&) override;
+};
 
 // Un pad por grado: se toca con el mouse y se ilumina cuando suena.
 class ChordPad : public juce::Component
@@ -153,7 +175,7 @@ private:
     void timerCallback() override;
 
     ChordAdictoProcessor& proc;
-    juce::LookAndFeel_V4 lnf;
+    MonoLookAndFeel lnf;
 
     std::map<juce::String, std::unique_ptr<Labeled>> controls;
     std::vector<std::unique_ptr<ChordPad>> pads;

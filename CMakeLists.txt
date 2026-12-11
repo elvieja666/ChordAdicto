@@ -45,6 +45,13 @@ target_sources(ChordAdicto PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
+# letra: JetBrains Mono (licencia OFL), la misma de Node
+juce_add_binary_data(ChordAdictoFonts SOURCES
+    Resources/Fonts/JetBrainsMonoNL-Light.ttf
+    Resources/Fonts/JetBrainsMonoNL-Regular.ttf
+    Resources/Fonts/JetBrainsMonoNL-Medium.ttf
+    Resources/Fonts/JetBrainsMonoNL-SemiBold.ttf)
+
 target_compile_definitions(ChordAdicto PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -54,6 +61,7 @@ target_compile_definitions(ChordAdicto PUBLIC
 target_link_libraries(ChordAdicto
     PRIVATE
         juce::juce_audio_utils
+        ChordAdictoFonts
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -72,5 +80,6 @@ if(CHORDADICTO_TESTS)
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
     target_link_libraries(ProcessorTest PRIVATE
         juce::juce_audio_utils
+        ChordAdictoFonts
         juce::juce_recommended_config_flags)
 endif()

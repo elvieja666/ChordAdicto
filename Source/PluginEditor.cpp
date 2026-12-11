@@ -2,17 +2,17 @@
 
 namespace
 {
-    const juce::Colour bg      { 0xff16181d };
-    const juce::Colour panel   { 0xff20232a };
-    const juce::Colour panel2  { 0xff2a2e37 };
-    const juce::Colour text    { 0xffe8e8ea };
-    const juce::Colour dim     { 0xff8a8f98 };
-    const juce::Colour accent  { 0xff4fc3f7 };
-    const juce::Colour warm    { 0xffffb74d };
-    const juce::Colour green   { 0xff81c784 };
-    const juce::Colour pink    { 0xfff06292 };
-    const juce::Colour red     { 0xffe53935 };
-    const juce::Colour violet  { 0xffb39ddb };
+    // Monocromo, como Node (ver Theme.h)
+    const juce::Colour bg      = Theme::window;
+    const juce::Colour panel   = Theme::well;
+    const juce::Colour panel2  = Theme::pill;
+    const juce::Colour text    = Theme::ink;
+    const juce::Colour dim     = Theme::inkDim;
+    const juce::Colour accent  = Theme::inkStrong;   // lo prendido: blanco
+    const juce::Colour line    = Theme::line;
+    // los colores de las notas del arp (lo unico con color: sirve para distinguirlas)
+    const juce::Colour noteViolet { 0xffb39ddb }, noteBlue { 0xff4fc3f7 }, noteGreen { 0xff81c784 },
+                       noteOrange { 0xffffb74d }, notePink { 0xfff06292 }, noteYellow { 0xfffff176 };
 
     constexpr int margin = 16, gap = 10;
     constexpr int topH = 56, padComboH = 20;
@@ -29,15 +29,7 @@ namespace
     // Acordes: titulo + 5 + pad 90 + 5 + 4 renglones de 20 con 5 entre ellos + 5 = 32 + 200
     constexpr int acordesH = headerH + space + padH + space + 4 * padComboH + 3 * space + space;
 
-    juce::Colour rhythmColour (int r)
-    {
-        switch (r)
-        {
-            case chord::Strum:   return warm;
-            case chord::Arpegio: return violet;
-            default:             return green;
-        }
-    }
+    juce::Colour rhythmColour (int) { return Theme::inkStrong; }
 
     juce::String degreeId (const char* prefix, int degree) { return juce::String (prefix) + juce::String (degree + 1); }
 
@@ -54,33 +46,34 @@ void ChordPad::paint (juce::Graphics& g)
     const auto rc = rhythmColour (proc.rhythmFor (degree));
     auto r = getLocalBounds().toFloat().reduced (1.0f);
 
-    g.setColour (lit ? rc.withAlpha (0.85f) : panel2);
-    g.fillRoundedRectangle (r, 10.0f);
-    g.setColour (lit ? rc : rc.withAlpha (0.35f));
-    g.drawRoundedRectangle (r, 10.0f, 1.5f);
+    juce::ignoreUnused (rc);
+    g.setColour (lit ? Theme::inkStrong : panel2);
+    g.fillRect (r);
+    g.setColour (lit ? Theme::inkStrong : (hover ? Theme::lineHover : line));
+    g.drawRect (r, 1.0f);
 
-    const auto ink = lit ? juce::Colour (0xff111111) : text;
+    const auto ink = lit ? Theme::onInk : Theme::inkStrong;
     auto inner = r.reduced (10.0f, 8.0f);
 
     g.setColour (lit ? ink : dim);
-    g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+    g.setFont (Theme::font (12.0f, 500));
     g.drawText (proc.romanFor (degree), inner.removeFromTop (20.0f), juce::Justification::centredLeft);
 
     // tecla que lo dispara
     static const char* keys[] = { "C", "D", "E", "F", "G", "A", "B" };
     const int octave = proc.triggerBaseNote() / 12 - 2;
-    g.setFont (juce::FontOptions (11.0f));
+    g.setFont (Theme::font (10.0f));
     g.drawText (juce::String (keys[degree]) + juce::String (octave),
                 r.reduced (10.0f, 9.0f).removeFromTop (18.0f), juce::Justification::centredRight);
 
     g.setColour (ink);
     auto name = proc.chordNameFor (degree);
-    g.setFont (juce::FontOptions (name.length() > 6 ? 21.0f : 27.0f, juce::Font::bold));
-    g.drawFittedText (name, inner.removeFromTop (inner.getHeight() - 18.0f).toNearestInt(), juce::Justification::centred, 1);
+    g.setFont (Theme::font (name.length() > 6 ? 15.0f : 20.0f, 500));
+    g.drawFittedText (name, inner.removeFromTop (inner.getHeight() - 18.0f).toNearestInt(), juce::Justification::centred, 1, 0.6f);
 
-    g.setColour (lit ? ink : rc);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText (chord::rhythmName (proc.rhythmFor (degree)), inner, juce::Justification::centred);
+    g.setColour (lit ? ink : dim);
+    g.setFont (Theme::labelFont());
+    g.drawText (juce::String (chord::rhythmName (proc.rhythmFor (degree))).toUpperCase(), inner, juce::Justification::centred);
 
     if (hover && ! lit)
     {
@@ -200,12 +193,12 @@ namespace
     {
         switch (note)
         {
-            case 0:  return violet;
-            case 1:  return pink;
-            case 2:  return accent;
-            case 3:  return juce::Colour (0xfffff176);
-            case 4:  return green;
-            default: return warm;
+            case 0:  return noteViolet;
+            case 1:  return notePink;
+            case 2:  return noteBlue;
+            case 3:  return noteYellow;
+            case 4:  return noteGreen;
+            default: return noteOrange;
         }
     }
 }
@@ -237,7 +230,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
                 g.setColour (on.withMultipliedAlpha (0.85f));
                 g.fillRoundedRectangle (c, 3.0f);
                 g.setColour ((sounds ? juce::Colour (0xff16161c) : text).withMultipliedAlpha (alpha));
-                g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                g.setFont (Theme::font (12.0f, 600));
                 g.drawFittedText (juce::String (chord::arp::toneNumber (st.note, colour)),
                                   c.toNearestInt(), juce::Justification::centred, 1, 0.7f);
             }
@@ -265,7 +258,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
                 if (st.octave != 0)
                 {
                     g.setColour (text.withMultipliedAlpha (alpha * 0.8f));
-                    g.setFont (juce::FontOptions (9.0f));
+                    g.setFont (Theme::font (9.0f));
                     g.drawText ((st.octave > 0 ? "+" : "") + juce::String (st.octave),
                                 juce::Rectangle<float> (c.getX(), st.octave > 0 ? y + h : y - h, c.getWidth(), h),
                                 juce::Justification::centred);
@@ -278,7 +271,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
     if (len < chord::arp::maxSteps)
     {
         const float x = laneArea (0).getX() + (float) len * cw;
-        g.setColour (violet.withAlpha (0.8f));
+        g.setColour (accent.withAlpha (0.8f));
         g.fillRect (juce::Rectangle<float> (x - 1.0f, laneArea (LaneNote).getY(), 2.0f, laneArea (LaneOctave).getBottom() - laneArea (LaneNote).getY()));
     }
 }
@@ -530,7 +523,7 @@ void VoicingEditor::paint (juce::Graphics& g)
     {
         const float x = area.getX() + (float) c * colW;
         g.setColour (dim.withAlpha (0.35f));
-        g.setFont (juce::FontOptions (11.0f));
+        g.setFont (Theme::font (11.0f));
         g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), juce::Rectangle<float> (x, area.getY(), colW, vLabelH), juce::Justification::centred);
         for (int row = 0; row < 5; ++row)
         {
@@ -549,7 +542,7 @@ void VoicingEditor::paint (juce::Graphics& g)
         const bool mine = proc.isManual (d, role);
         const int off = juce::jlimit (-2, 2, proc.padOffset (d, role));
         g.setColour (mine ? accent : dim);
-        g.setFont (juce::FontOptions (11.0f, mine ? juce::Font::bold : juce::Font::plain));
+        g.setFont (Theme::font (11.0f, mine ? 600 : 400));
         g.drawText (roleShort (role, colour), juce::Rectangle<float> (x, area.getY(), colW, vLabelH), juce::Justification::centred);
 
         juce::String noteName;
@@ -563,7 +556,7 @@ void VoicingEditor::paint (juce::Graphics& g)
             g.setColour (on ? (mine ? accent : text.withAlpha (0.55f)) : (value == 0 ? panel2.brighter (0.08f) : panel2));
             g.fillRoundedRectangle (cell, 3.0f);
             g.setColour (on ? bg : dim.withAlpha (0.6f));
-            g.setFont (juce::FontOptions (10.0f, on ? juce::Font::bold : juce::Font::plain));
+            g.setFont (Theme::font (10.0f, on ? 600 : 400));
             g.drawText (on ? noteName : (value > 0 ? "+" + juce::String (value) : juce::String (value)), cell, juce::Justification::centred);
         }
     }
@@ -571,7 +564,7 @@ void VoicingEditor::paint (juce::Graphics& g)
     // referencias
     {
         auto lg = juce::Rectangle<float> (area.getX() + 2.0f, (float) getHeight() - 11.0f, area.getWidth(), 11.0f);
-        g.setFont (juce::FontOptions (9.5f));
+        g.setFont (Theme::font (9.5f));
         auto item = [&] (juce::Colour c, const juce::String& t)
         {
             auto sw = lg.removeFromLeft (9.0f).withSizeKeepingCentre (9.0f, 9.0f);
@@ -607,10 +600,11 @@ void VoicingEditor::paint (juce::Graphics& g)
     int whites = 0;
     for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
     const float ww = keys.getWidth() / (float) whites;
-    auto colourFor = [&] (int n) -> juce::Colour
+    // monocromo: en las blancas lo que suena va casi negro y el voicing en gris; en las negras, al reves
+    auto colourFor = [&] (int n, bool black) -> juce::Colour
     {
-        if (proc.isSounding (n)) return pink;
-        for (auto& v : notes) if (v.note == n) return v.role < 0 ? accent.darker (0.6f) : accent;
+        if (proc.isSounding (n)) return black ? Theme::inkStrong : juce::Colour (0xff202020);
+        for (auto& v : notes) if (v.note == n) return black ? (v.role < 0 ? Theme::inkFaint : Theme::inkDim) : (v.role < 0 ? juce::Colour (0xff5a5a5a) : juce::Colour (0xff8c8c8c));
         return {};
     };
     int wi = 0;
@@ -618,13 +612,13 @@ void VoicingEditor::paint (juce::Graphics& g)
         if (! isBlack (n))
         {
             auto k = juce::Rectangle<float> (keys.getX() + (float) wi * ww, keys.getY(), ww, keys.getHeight()).reduced (0.5f, 0.0f);
-            const auto c = colourFor (n);
-            g.setColour (c.isTransparent() ? text.withAlpha (0.85f) : c);
-            g.fillRoundedRectangle (k, 2.0f);
+            const auto c = colourFor (n, false);
+            g.setColour (c.isTransparent() ? juce::Colour (0xffd0d0d0) : c);
+            g.fillRect (k);
             if (n % 12 == 0)
             {
-                g.setColour (bg.withAlpha (0.7f));
-                g.setFont (juce::FontOptions (9.0f));
+                g.setColour (c.isTransparent() ? bg.withAlpha (0.7f) : Theme::inkStrong);
+                g.setFont (Theme::font (8.5f));
                 g.drawText (juce::String (chord::noteName (n)), k.removeFromBottom (12.0f), juce::Justification::centred);
             }
             ++wi;
@@ -634,14 +628,14 @@ void VoicingEditor::paint (juce::Graphics& g)
     {
         if (! isBlack (n)) { ++wi; continue; }
         auto k = juce::Rectangle<float> (keys.getX() + (float) wi * ww - ww * 0.3f, keys.getY(), ww * 0.6f, keys.getHeight() * 0.6f);
-        const auto c = colourFor (n);
+        const auto c = colourFor (n, true);
         g.setColour (c.isTransparent() ? bg : c);
-        g.fillRoundedRectangle (k, 2.0f);
+        g.fillRect (k);
     }
 
-    // algo suena fuera de lo visible: flechita rosa en ese borde
+    // algo suena fuera de lo visible: flechita en ese borde
     const bool below = ! sounding.empty() && sounding.front() < lo, above = ! sounding.empty() && sounding.back() > hi;
-    g.setColour (pink);
+    g.setColour (juce::Colour (0xff202020));
     const float cy = keys.getCentreY();
     if (below)
     {
@@ -722,31 +716,6 @@ void VoicingEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
 ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     : AudioProcessorEditor (&p), proc (p)
 {
-    lnf.setColour (juce::Slider::textBoxTextColourId,      text);
-    lnf.setColour (juce::Slider::textBoxOutlineColourId,   juce::Colours::transparentBlack);
-    lnf.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-    lnf.setColour (juce::Slider::textBoxHighlightColourId, accent.withAlpha (0.4f));
-    lnf.setColour (juce::Slider::rotarySliderFillColourId, accent);
-    lnf.setColour (juce::Slider::rotarySliderOutlineColourId, panel2.brighter (0.15f));
-    lnf.setColour (juce::Slider::thumbColourId,            text);
-    lnf.setColour (juce::ComboBox::backgroundColourId,     panel2);
-    lnf.setColour (juce::ComboBox::textColourId,           text);
-    lnf.setColour (juce::ComboBox::outlineColourId,        juce::Colours::transparentBlack);
-    lnf.setColour (juce::ComboBox::arrowColourId,          dim);
-    lnf.setColour (juce::PopupMenu::backgroundColourId,    panel);
-    lnf.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.4f));
-    lnf.setColour (juce::Label::textColourId,              dim);
-    lnf.setColour (juce::Label::outlineColourId,           juce::Colours::transparentBlack);
-    lnf.setColour (juce::Label::outlineWhenEditingColourId, accent);
-    lnf.setColour (juce::TextEditor::backgroundColourId,   panel2);
-    lnf.setColour (juce::TextEditor::textColourId,         text);
-    lnf.setColour (juce::TextEditor::outlineColourId,      juce::Colours::transparentBlack);
-    lnf.setColour (juce::TextButton::buttonColourId,       panel2);
-    lnf.setColour (juce::TextButton::textColourOffId,      text);
-    lnf.setColour (juce::TextButton::textColourOnId,       juce::Colours::white);
-    lnf.setColour (juce::ToggleButton::textColourId,       text);
-    lnf.setColour (juce::ToggleButton::tickColourId,       accent);
-    lnf.setColour (juce::ToggleButton::tickDisabledColourId, dim);
     setLookAndFeel (&lnf);
 
     // Arriba
@@ -808,7 +777,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     addAndMakeVisible (allVL);
 
     allColoursLabel.setText ("Cambiar todos", juce::dontSendNotification);
-    allColoursLabel.setFont (juce::FontOptions (12.0f));
+    allColoursLabel.getProperties().set ("caps", true);
     addAndMakeVisible (allColoursLabel);
 
     for (auto* b : { &allOpen, &allBass })
@@ -831,7 +800,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
         controls.at ("strum")->label->setJustificationType (juce::Justification::centredLeft);
     }
-    arpChordLabel.setFont (juce::FontOptions (12.0f));
+    arpChordLabel.setFont (Theme::font (12.0f));
     arpChordLabel.setColour (juce::Label::textColourId, dim);
     arpChordLabel.setJustificationType (juce::Justification::centredLeft);
     arpChordLabel.setText ("Notas de " + proc.chordNameAt (juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load())),
@@ -901,6 +870,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
         arpRedoBtn.onClick = [this] { arpRedo(); };
         arpUndoBtn.setTooltip (juce::String::fromUTF8 ("Deshacer el \xc3\xbaltimo cambio en el arpegio (\xe2\x8c\x98Z)"));
         arpRedoBtn.setTooltip (juce::String::fromUTF8 ("Rehacer (\xe2\x87\xa7\xe2\x8c\x98Z)"));
+        arpPresetBtn.getProperties().set ("keepCase", true);
         addAndMakeVisible (arpUndoBtn);
         addAndMakeVisible (arpRedoBtn);
         setWantsKeyboardFocus (true);
@@ -915,7 +885,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
 
     addAndMakeVisible (arpGrid);
     addAndMakeVisible (voicingEditor);
-    voicingChordLabel.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+    voicingChordLabel.setFont (Theme::font (15.0f, 600));
     voicingChordLabel.setColour (juce::Label::textColourId, text);
     {
         const int d = voicingEditor.degree();
@@ -957,7 +927,7 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::combo (const juce::String& id, co
     if (label.isNotEmpty())
     {
         l->label = std::make_unique<juce::Label> (id + "_l", label);
-        l->label->setFont (juce::FontOptions (12.0f));
+        l->label->getProperties().set ("caps", true);
         addAndMakeVisible (*l->label);
     }
     addAndMakeVisible (*cb);
@@ -978,7 +948,7 @@ ChordAdictoEditor::Labeled& ChordAdictoEditor::knob (const juce::String& id, con
     l->control.reset (s);
     l->sa = std::make_unique<SliderAttachment> (proc.apvts, id, *s);
     l->label = std::make_unique<juce::Label> (id + "_l", label);
-    l->label->setFont (juce::FontOptions (12.0f));
+    l->label->getProperties().set ("caps", true);
     l->label->setJustificationType (juce::Justification::centred);
     addAndMakeVisible (*l->label);
     addAndMakeVisible (*s);
@@ -1109,16 +1079,18 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
     auto section = [&] (juce::Rectangle<int> r, const juce::String& title, juce::Colour c)
     {
         if (r.isEmpty()) return;
+        juce::ignoreUnused (c);
         g.setColour (panel);
-        g.fillRoundedRectangle (r.toFloat(), 8.0f);
-        g.setColour (c);
-        g.fillRoundedRectangle (r.toFloat().withWidth (4.0f), 2.0f);
-        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        g.drawText (title, r.reduced (inset + 5, 0).withTrimmedTop (headerTop).withHeight (headerRowH), juce::Justification::centredLeft);
+        g.fillRect (r);
+        g.setColour (line);
+        g.drawRect (r, 1);
+        g.setColour (text);
+        g.setFont (Theme::titleFont());
+        g.drawText ("// " + title, r.reduced (inset + 5, 0).withTrimmedTop (headerTop).withHeight (headerRowH), juce::Justification::centredLeft);
     };
-    section (sectionAcorde,  "ACORDES", green);
-    section (sectionVoicing, "VOICING", accent);
-    section (sectionArp,     "ARPEGIO", violet);
+    section (sectionAcorde,  "ACORDES", text);
+    section (sectionVoicing, "VOICING", text);
+    section (sectionArp,     "ARPEGIO", text);
 
 }
 
@@ -1271,7 +1243,6 @@ void ChordAdictoEditor::resized()
             auto row = left.removeFromTop (rowH);
             auto& c = *controls.at (ids[i]);
             c.label->setJustificationType (juce::Justification::bottomLeft);
-            c.label->setFont (juce::FontOptions (10.5f));
             c.label->setBounds (row.removeFromTop (labelH));
             c.control->setBounds (row.withTrimmedBottom (1));
         }
@@ -1303,8 +1274,10 @@ bool ChordAdictoEditor::keyPressed (const juce::KeyPress& k)
 void ArrowButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     auto r = getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (down ? panel2.brighter (0.2f) : (over && isEnabled() ? panel2.brighter (0.1f) : panel2));
-    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (down ? Theme::pillDown : panel2);
+    g.fillRect (r);
+    g.setColour (over && isEnabled() ? Theme::lineHover : line);
+    g.drawRect (r, 1.0f);
     const auto c = r.getCentre();
     const float rad = juce::jmin (r.getWidth(), r.getHeight()) * 0.24f;
     const bool cw = ! isRedo;   // (dibujado en espejo: rehacer gira para la derecha)
@@ -1413,4 +1386,163 @@ void ChordAdictoEditor::saveArpPresetAs (const juce::String& name)
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "No se pudo guardar",
                                                 juce::String (juce::CharPointer_UTF8 ("Fijate que el nombre sea v\xc3\xa1lido.")), "OK", this);
     updateArpPresetButton();
+}
+
+// ============================================================================
+//  MonoLookAndFeel: el estilo de Node
+// ============================================================================
+MonoLookAndFeel::MonoLookAndFeel()
+{
+    setColour (juce::ResizableWindow::backgroundColourId, Theme::window);
+    setColour (juce::Slider::textBoxTextColourId, Theme::ink);
+    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::Slider::textBoxHighlightColourId, Theme::inkStrong.withAlpha (0.25f));
+    setColour (juce::TextEditor::backgroundColourId, Theme::well);
+    setColour (juce::TextEditor::textColourId, Theme::inkStrong);
+    setColour (juce::TextEditor::highlightColourId, Theme::inkStrong.withAlpha (0.25f));
+    setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::TextEditor::focusedOutlineColourId, Theme::inkStrong);
+    setColour (juce::CaretComponent::caretColourId, Theme::inkStrong);
+    setColour (juce::ComboBox::textColourId, Theme::ink);
+    setColour (juce::ComboBox::arrowColourId, Theme::ink);
+    setColour (juce::ComboBox::backgroundColourId, Theme::pill);
+    setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::PopupMenu::backgroundColourId, Theme::well);
+    setColour (juce::PopupMenu::textColourId, Theme::ink);
+    setColour (juce::PopupMenu::headerTextColourId, Theme::inkDim);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, Theme::inkStrong);
+    setColour (juce::PopupMenu::highlightedTextColourId, Theme::onInk);
+    setColour (juce::TextButton::buttonColourId, Theme::pill);
+    setColour (juce::TextButton::buttonOnColourId, Theme::inkStrong);
+    setColour (juce::TextButton::textColourOffId, Theme::ink);
+    setColour (juce::TextButton::textColourOnId, Theme::onInk);
+    setColour (juce::ToggleButton::textColourId, Theme::ink);
+    setColour (juce::ToggleButton::tickColourId, Theme::inkStrong);
+    setColour (juce::ToggleButton::tickDisabledColourId, Theme::inkFaint);
+    setColour (juce::Label::textColourId, Theme::inkDim);
+    setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::Label::backgroundWhenEditingColourId, Theme::well);
+    setColour (juce::Label::textWhenEditingColourId, Theme::inkStrong);
+    setColour (juce::Label::outlineWhenEditingColourId, Theme::inkStrong);
+    setColour (juce::TooltipWindow::backgroundColourId, Theme::pill);
+    setColour (juce::TooltipWindow::textColourId, Theme::ink);
+    setColour (juce::TooltipWindow::outlineColourId, Theme::line);
+    setColour (juce::ScrollBar::thumbColourId, Theme::track);
+}
+
+// toda la letra por defecto: JetBrains Mono
+juce::Typeface::Ptr MonoLookAndFeel::getTypefaceForFont (const juce::Font& f)
+{
+    if (f.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
+        return Theme::typeface (f.isBold() ? 600 : 400);
+    return LookAndFeel_V4::getTypefaceForFont (f);
+}
+
+juce::Font MonoLookAndFeel::getTextButtonFont (juce::TextButton&, int h)
+{
+    return Theme::buttonFont (juce::jlimit (8.5f, 10.5f, (float) h * 0.45f));
+}
+
+// botones: planos, esquinas rectas y borde fino; prendidos: blanco lleno
+void MonoLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    const bool on = b.getToggleState();
+    g.setColour (on ? Theme::inkStrong : down ? Theme::pillDown : Theme::pill);
+    g.fillRect (r);
+    g.setColour (on ? Theme::inkStrong : (over && b.isEnabled()) ? Theme::lineHover : Theme::line);
+    g.drawRect (r, 1.0f);
+}
+
+void MonoLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
+{
+    auto colour = b.getToggleState() ? Theme::onInk : Theme::ink;
+    if (! b.isEnabled()) colour = colour.withMultipliedAlpha (0.4f);
+    g.setColour (colour);
+    g.setFont (getTextButtonFont (b, b.getHeight()));
+    const auto t = b.getProperties()["keepCase"] ? b.getButtonText() : b.getButtonText().toUpperCase();   // (los nombres de presets, como los escribiste)
+    g.drawFittedText (t, b.getLocalBounds().reduced (3, 0), juce::Justification::centred, 1, 0.8f);
+}
+
+// casilla (V mayor, Latch): cuadradito con borde fino; prendida, blanco lleno
+void MonoLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool)
+{
+    const float box = 12.0f;
+    auto r = b.getLocalBounds().toFloat();
+    auto tick = juce::Rectangle<float> (r.getX() + 2.0f, r.getCentreY() - box * 0.5f, box, box);
+    g.setColour (b.getToggleState() ? Theme::inkStrong : Theme::pill);
+    g.fillRect (tick);
+    g.setColour (b.getToggleState() ? Theme::inkStrong : over ? Theme::lineHover : Theme::line);
+    g.drawRect (tick, 1.0f);
+    g.setColour (b.isEnabled() ? Theme::ink : Theme::inkFaint);
+    g.setFont (Theme::buttonFont (10.0f));
+    g.drawText (b.getButtonText().toUpperCase(), r.withTrimmedLeft (box + 9.0f), juce::Justification::centredLeft);
+}
+
+// menu: rectangulo plano con flechita
+void MonoLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box)
+{
+    auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (0.5f);
+    g.setColour (Theme::pill);
+    g.fillRect (r);
+    g.setColour (box.isMouseOver (true) ? Theme::lineHover : Theme::line);
+    g.drawRect (r, 1.0f);
+    const float cx = r.getRight() - 9.0f, cy = r.getCentreY();
+    juce::Path arrow;
+    arrow.startNewSubPath (cx - 3.5f, cy - 1.5f);
+    arrow.lineTo (cx, cy + 2.0f);
+    arrow.lineTo (cx + 3.5f, cy - 1.5f);
+    g.setColour (Theme::inkDim);
+    g.strokePath (arrow, juce::PathStrokeType (1.2f));
+}
+
+juce::Font MonoLookAndFeel::getComboBoxFont (juce::ComboBox& box)
+{
+    return Theme::font (juce::jlimit (9.5f, 12.0f, (float) box.getHeight() * 0.55f));
+}
+
+void MonoLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+{
+    label.setFont (getComboBoxFont (box));
+    label.setBounds (4, 0, box.getWidth() - 20, box.getHeight());
+}
+
+juce::Font MonoLookAndFeel::getPopupMenuFont() { return Theme::font (12.0f); }
+
+void MonoLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int w, int h)
+{
+    g.fillAll (Theme::well);
+    g.setColour (Theme::line);
+    g.drawRect (0, 0, w, h, 1);
+}
+
+// etiquetas: las chicas (nombre de un control) en mayusculas espaciadas
+void MonoLookAndFeel::drawLabel (juce::Graphics& g, juce::Label& l)
+{
+    if (! l.getProperties()["caps"]) { LookAndFeel_V4::drawLabel (g, l); return; }
+    if (l.isBeingEdited()) return;
+    g.setColour (l.findColour (juce::Label::textColourId));
+    g.setFont (Theme::labelFont());
+    g.drawFittedText (l.getText().toUpperCase(), l.getLocalBounds().reduced (1, 0), l.getJustificationType(), 1, 0.8f);
+}
+
+// barra (Strum): linea fina, lo lleno en blanco y un cuadradito
+void MonoLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
+                                        juce::Slider::SliderStyle, juce::Slider&)
+{
+    const float cy = (float) y + (float) h * 0.5f;
+    g.setColour (Theme::track);
+    g.fillRect (juce::Rectangle<float> ((float) x, cy - 1.0f, (float) w, 2.0f));
+    g.setColour (Theme::inkStrong);
+    g.fillRect (juce::Rectangle<float> ((float) x, cy - 1.0f, pos - (float) x, 2.0f));
+    g.fillRect (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ pos, cy }));
+}
+
+juce::Label* MonoLookAndFeel::createSliderTextBox (juce::Slider& s)
+{
+    auto* l = LookAndFeel_V4::createSliderTextBox (s);
+    l->setFont (Theme::font (11.0f));
+    l->setColour (juce::Label::textColourId, Theme::ink);
+    return l;
 }

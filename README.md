@@ -93,3 +93,7 @@ cmake --build build --config Release --target ChordAdicto_AU ChordAdicto_VST3
 ```
 
 Tests: `cmake -B build -DCHORDADICTO_TESTS=ON` y después correr `EngineTest` y `ProcessorTest`.
+
+## Estilo
+
+La interfaz usa el mismo estilo que **Node**: monocromo (negro, grises y blanco), líneas finas, esquinas rectas y letra **JetBrains Mono** (licencia SIL OFL, en `Resources/Fonts/OFL.txt`). Lo prendido se ve en blanco lleno. Lo único con color son las notas de la grilla del arpegio, para distinguirlas.
