@@ -18,7 +18,7 @@ namespace
     constexpr int topH = 56, padComboH = 20;   // Acordes: 104 (pad) + 4 x (4 + 20) = 200
     constexpr int leftColW = 130;
     // pads cuadrados: el alto es igual al ancho de cada pad (7 pads a lo ancho, al lado de la columna Acordes)
-    constexpr int padH = (W - 2 * margin - 14 - leftColW - gap - 6 * gap) / 7;   // (14: margen derecho dentro de la seccion)
+    constexpr int padH = 100;   // pads de 100 x 100
     constexpr int sectionH = 150, arpH = sectionH;   // Voicing y Arpegio: 150 cada una
     constexpr int headerH = 32;   // renglon del titulo de cada seccion (en Arpegio lleva Latch, Funciones, Preset...)
     constexpr int acordesH = headerH + padH + 4 * (padComboH + 4) + 8;   // Acordes: titulo + pads y sus 4 renglones
@@ -1177,11 +1177,11 @@ void ChordAdictoEditor::resized()
         if (auto* cb = dynamic_cast<juce::ComboBox*> (controls.at ("strumDir")->control.get()))
             cb->setTooltip (juce::String::fromUTF8 ("Direcci\xc3\xb3n del strum: de la nota m\xc3\xa1s grave a la m\xc3\xa1s aguda (Arriba) o al rev\xc3\xa9s (Abajo)."));
     }
-    const int padW = (padRow.getWidth() - gap * (ChordAdictoProcessor::numDegrees - 1)) / ChordAdictoProcessor::numDegrees;
+    // pads de 100 x 100 repartidos de punta a punta (el primero en la vertical de la grilla, el ultimo en el borde derecho)
+    const int padW = padH, padRowX = padRow.getX(), padSpan = padRow.getWidth() - padW;
     for (int d = 0; d < ChordAdictoProcessor::numDegrees; ++d)
     {
-        auto col = padRow.removeFromLeft (padW);
-        padRow.removeFromLeft (gap);
+        auto col = padRow.withX (padRowX + (int) std::lround (padSpan * d / (double) (ChordAdictoProcessor::numDegrees - 1))).withWidth (padW);
         pads[(size_t) d]->setBounds (col.removeFromTop (padH));
         col.removeFromTop (4);
         controls.at (degreeId ("chordCol", d))->control->setBounds (col.removeFromTop (padComboH));
