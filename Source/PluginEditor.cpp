@@ -14,13 +14,15 @@ namespace
     const juce::Colour red     { 0xffe53935 };
     const juce::Colour violet  { 0xffb39ddb };
 
-    constexpr int W = 960, margin = 16, gap = 10;
+    constexpr int margin = 16, gap = 10;
     constexpr int topH = 56, padComboH = 20;
     // Dentro de cada seccion: 5 de margen a los costados y abajo; columna izquierda de 116; 5 entre la columna
     // y el contenido (pads, grilla de voicing, pasos del arp)
     constexpr int inset = 5, colW = 90, colGap = 5, space = 5;   // columna izquierda tan ancha como un pad
     constexpr int contentX = margin + inset + colW + colGap;      // 142: donde empiezan pads, grilla y pasos
     constexpr int padH = colW;   // pads de 90 x 90 (igual que el ancho de la columna izquierda)
+    // ancho de la ventana: el borde derecho queda a 5 del ultimo pad
+    constexpr int W = margin + inset + colW + colGap + 7 * padH + 6 * space + inset + margin;
     constexpr int sectionH = 150, arpH = sectionH;   // Voicing y Arpegio: 150 cada una
     // renglon del titulo de cada seccion: 5 de margen arriba + 20 de contenido (titulo; en Arpegio, Latch, Funciones, Preset...)
     constexpr int headerTop = 5, headerRowH = 20, headerH = headerTop + headerRowH;
@@ -1126,7 +1128,9 @@ void ChordAdictoEditor::resized()
 
     // Arriba
     auto top = area.removeFromTop (topH);
-    top.removeFromLeft (220);   // espacio libre (ahi iba el nombre del plugin)
+    // la barra de arriba va contra el borde derecho; a la izquierda queda libre (ahi iba el nombre del plugin)
+    constexpr int topRowW = 80 + gap + 110 + gap + 120 + 2 * gap + 100 + gap + 160 + gap + 78;
+    top.removeFromLeft (top.getWidth() - topRowW);
     const int cy = (topH - 46) / 2 + 2;
     auto topRow = top.withY (cy).withHeight (44);
     place ("key", topRow.removeFromLeft (80));       topRow.removeFromLeft (gap);
