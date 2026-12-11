@@ -399,27 +399,34 @@ int main()
         };
         setParam (p, "scaleLock", 1.0f);   // A menor: A B C D E F G
         bool ok = true;
-        for (auto [key, want] : std::vector<std::pair<int, int>> { { 48, 48 }, { 49, 48 }, { 54, 53 }, { 56, 55 }, { 82, 81 }, { 71 + 12, 83 } })
+        for (int key : { 48, 50, 52, 53, 55, 57, 59, 83 })   // C D E F G A B: suenan
         {
             const auto [on, off] = play (key);
-            ok &= on == std::vector<int> { want } && off == std::vector<int> { want };
+            ok &= on == std::vector<int> { key } && off == std::vector<int> { key };
         }
-        check (ok, "Solo escala: C# -> C, F# -> F, G# -> G, A# -> A (y la nota que se suelta es la misma)");
-        setParam (p, "blackKeys", 3);   // negras de C3 pasan tal cual: tambien se corren
-        check (play (61).first == std::vector<int> { 60 }, "Solo escala: negra de C3 que pasa tal cual -> a la escala");
+        for (int key : { 49, 51, 54, 56, 58, 82 })           // C# D# F# G# A#: no suenan
+        {
+            const auto [on, off] = play (key);
+            ok &= on.empty() && off.empty();
+        }
+        check (ok, "Solo escala: en A menor suenan C D E F G A B y no suenan C# D# F# G# A#");
+        setParam (p, "blackKeys", 3);   // negras de C3 que pasan tal cual: tampoco suenan
+        check (play (61).first.empty(), "Solo escala: negra de C3 que pasa tal cual (C#) no suena");
         setParam (p, "blackKeys", 0);
         setParam (p, "majorV", 1.0f);
         check (play (56).first == std::vector<int> { 56 }, "Solo escala con V mayor: la sensible (G#) vale");
         setParam (p, "majorV", 0.0f);
-        // cambiar "Solo escala" con la tecla apretada no deja notas colgadas
+        // cambiar "Solo escala" con la tecla apretada no deja notas colgadas ni sueltas de mas
         {
-            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 49, (juce::uint8) 80) } }, 2, clock);
             setParam (p, "scaleLock", 0.0f);
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 49, (juce::uint8) 80) } }, 2, clock);
+            setParam (p, "scaleLock", 1.0f);
             auto out2 = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 49) } }, 2, clock);
             int on = 0, off = 0;
-            for (auto& e : out) on += e.m.isNoteOn() && e.m.getNoteNumber() == 48;
-            for (auto& e : out2) off += e.m.isNoteOff() && e.m.getNoteNumber() == 48;
-            check (on == 1 && off == 1, "Solo escala: apagarlo con la tecla apretada suelta la nota que sono");
+            for (auto& e : out) on += e.m.isNoteOn() && e.m.getNoteNumber() == 49;
+            for (auto& e : out2) off += e.m.isNoteOff() && e.m.getNoteNumber() == 49;
+            check (on == 1 && off == 1, "Solo escala: prenderlo con la tecla apretada igual suelta la nota que sono");
+            setParam (p, "scaleLock", 0.0f);
         }
         check (play (49).first == std::vector<int> { 49 }, "Solo escala apagado: pasa tal cual");
     }

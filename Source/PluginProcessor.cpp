@@ -501,21 +501,12 @@ void ChordAdictoProcessor::pressChord (int id, int channel, int degree, int velo
     updateDegreeMask();
 }
 
-// "Solo escala": corre la nota a la de la escala mas cercana (si empata, a la de abajo)
-int ChordAdictoProcessor::snapToScale (const Settings& s, int note)
+// "Solo escala": la nota esta en la escala? (con V mayor en menor, la sensible tambien)
+bool ChordAdictoProcessor::inScale (const Settings& s, int note)
 {
-    auto inScale = [&s] (int n)
-    {
-        const int pc = ((n - s.key) % 12 + 12) % 12;
-        for (int st : chord::scaleSteps (s.scale)) if (st == pc) return true;
-        return s.majorV && s.scale != chord::Mayor && pc == 11;   // con V mayor, la sensible tambien
-    };
-    for (int d = 0; d <= 6; ++d)
-    {
-        if (note - d >= 0 && inScale (note - d)) return note - d;
-        if (note + d <= 127 && inScale (note + d)) return note + d;
-    }
-    return note;
+    const int pc = ((note - s.key) % 12 + 12) % 12;
+    for (int st : chord::scaleSteps (s.scale)) if (st == pc) return true;
+    return s.majorV && s.scale != chord::Mayor && pc == 11;
 }
 
 // Notas de una tecla negra: pentatonica, bajo del ultimo acorde o acorde prestado
@@ -922,7 +913,8 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                         else if (route != RouteNone)  releaseChord (id, pos, true);
                         auto passThru = [&]
                         {
-                            thruNote = (uint8_t) (s.scaleLock ? snapToScale (s, note) : note);
+                            if (s.scaleLock && ! inScale (s, note)) { route = RouteNone; return; }   // "Solo escala": fuera de la escala no suena
+                            thruNote = (uint8_t) note;
                             emitNote (pos, true, ch, thruNote, m.getVelocity());
                             route = RouteThru;
                         };

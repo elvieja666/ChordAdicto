@@ -154,7 +154,7 @@ private:
     struct Settings
     {
         int key = 9, scale = chord::Menor, triggerBase = 48;
-        bool scaleLock = false;   // "Solo escala": las notas que pasan tal cual se corren a la escala
+        bool scaleLock = false;   // "Solo escala": de lo que pasa tal cual, solo suenan las notas de la escala
         int soundShift = 0;   // semitonos que corre el sonido segun "Octava de acordes"
         bool majorV = false;
         int blackKeys = 0;   // Pentatonica, Bajo del acorde, Acordes prestados, Pasan tal cual, Apagadas
@@ -175,7 +175,7 @@ private:
     void appendChordBar (juce::MidiMessageSequence&, const Settings&, int degree, int bar, std::vector<int>& prev, int transpose = 0) const;
     std::array<std::atomic<int>, numDegrees> padVoicing, padManual;
     std::vector<int> voiceFor (const Settings&, int degree, std::vector<int>& prev) const;
-    static int snapToScale (const Settings&, int note);   // la nota de la escala mas cercana (si empata, la de abajo)
+    static bool inScale (const Settings&, int note);   // para "Solo escala"
     int openRoleFor (const Settings&, int degree) const;   // que nota baja Abierto (-1 ninguna)
     chord::VoiceOffsets totalOffsets (const Settings&, int degree) const;   // Abierto + tus notas
     chord::VoiceOffsets vlOffsets (const Settings&, int degree) const;      // lo que movio el voice leading   // voicing segun el renglon Registro del pad
