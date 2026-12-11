@@ -499,6 +499,18 @@ int VoicingEditor::degree() const
     return juce::jlimit (0, ChordAdictoProcessor::numDegrees - 1, proc.arpDegree.load());
 }
 
+// la grilla siempre muestra tantas columnas como el color con mas notas (9na: 5)
+int VoicingEditor::maxVoicingColumns()
+{
+    static const int n = []
+    {
+        size_t m = 1;
+        for (int c = 0; c < chord::numColours; ++c) m = std::max (m, chord::chordRoles (c).size());
+        return (int) m;
+    }();
+    return n;
+}
+
 std::vector<int> VoicingEditor::roles() const
 {
     std::vector<int> r;
@@ -536,7 +548,22 @@ void VoicingEditor::paint (juce::Graphics& g)
     const auto rs = roles();
     const auto notes = proc.padVoicingNotes (d);
     const auto area = gridArea();
-    const float colW = area.getWidth() / (float) juce::jmax (1, (int) rs.size());
+    const float colW = area.getWidth() / (float) maxVoicingColumns();
+
+    // columnas que este color no usa: se ven igual pero apagadas
+    for (int c = (int) rs.size(); c < maxVoicingColumns(); ++c)
+    {
+        const float x = area.getX() + (float) c * colW;
+        g.setColour (dim.withAlpha (0.35f));
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), juce::Rectangle<float> (x, area.getY(), colW, vLabelH), juce::Justification::centred);
+        for (int row = 0; row < 5; ++row)
+        {
+            auto cell = juce::Rectangle<float> (x, area.getY() + vLabelH + 2.0f + (float) row * cellH(), colW, cellH()).reduced (2.0f, 1.0f);
+            g.setColour (panel2.withAlpha (0.4f));
+            g.fillRoundedRectangle (cell, 3.0f);
+        }
+    }
 
     // columnas: una por nota del acorde; filas +2 .. -2 (octavas respecto de la posicion fundamental).
     // Gris: la nota es automatica (la acomodan Voice leading y Abierto). Celeste: la pusiste vos.
@@ -659,7 +686,8 @@ int VoicingEditor::roleAt (juce::Point<float> p, bool needRow, int* row) const
     const auto rs = roles();
     if (rs.empty() || ! area.contains (p)) return -1;
     if (needRow && p.y < area.getY() + vLabelH + 2.0f) return -1;
-    const int c = juce::jlimit (0, (int) rs.size() - 1, (int) ((p.x - area.getX()) / (area.getWidth() / (float) rs.size())));
+    const int c = (int) ((p.x - area.getX()) / (area.getWidth() / (float) maxVoicingColumns()));
+    if (c < 0 || c >= (int) rs.size()) return -1;   // columna apagada (este color no la usa)
     if (row != nullptr) *row = juce::jlimit (0, 4, (int) ((p.y - area.getY() - vLabelH - 2.0f) / cellH()));
     return rs[(size_t) c];
 }
