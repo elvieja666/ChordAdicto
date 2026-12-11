@@ -10,9 +10,9 @@ namespace
     const juce::Colour dim     = Theme::inkDim;
     const juce::Colour accent  = Theme::inkStrong;   // lo prendido: blanco
     const juce::Colour line    = Theme::line;
-    // los colores de las notas del arp (lo unico con color: sirve para distinguirlas)
-    const juce::Colour noteViolet { 0xffb39ddb }, noteBlue { 0xff4fc3f7 }, noteGreen { 0xff81c784 },
-                       noteOrange { 0xffffb74d }, notePink { 0xfff06292 }, noteYellow { 0xfffff176 };
+    // las notas del arp: monocromo de azules (de claro a oscuro: 9, 1, 3, 5, 7, 11)
+    const juce::Colour blue9 { 0xffd2e8ff }, blue1 { 0xffa6d1ff }, blue3 { 0xff6cb0f2 },
+                       blue5 { 0xff3b88d6 }, blue7 { 0xff2463ad }, blue11 { 0xff163f78 };
 
     constexpr int margin = 16, gap = 10;
     constexpr int topH = 56, padComboH = 20;
@@ -188,17 +188,17 @@ int ArpStepGrid::shownColour() const
 
 namespace
 {
-    // Un color por nota del acorde: 1 violeta, 3 celeste, 5 verde, 7 naranja, 9 rosa, 11 amarillo
+    // Un azul por nota del acorde: 1 claro, 3, 5 y 7 cada vez mas oscuros; 9 el mas claro y 11 el mas oscuro
     juce::Colour toneColour (int note)
     {
         switch (note)
         {
-            case 0:  return noteViolet;
-            case 1:  return notePink;
-            case 2:  return noteBlue;
-            case 3:  return noteYellow;
-            case 4:  return noteGreen;
-            default: return noteOrange;
+            case 0:  return blue1;
+            case 1:  return blue9;
+            case 2:  return blue3;
+            case 3:  return blue11;
+            case 4:  return blue5;
+            default: return blue7;
         }
     }
 }
@@ -229,14 +229,16 @@ void ArpStepGrid::paint (juce::Graphics& g)
             {
                 g.setColour (on.withMultipliedAlpha (0.85f));
                 g.fillRoundedRectangle (c, 3.0f);
-                g.setColour ((sounds ? juce::Colour (0xff16161c) : text).withMultipliedAlpha (alpha));
+                // el numero: negro sobre los azules claros, blanco sobre los oscuros
+                const auto numInk = on.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff0b1a2e) : juce::Colour (0xffeef6ff);
+                g.setColour ((sounds ? numInk : text).withMultipliedAlpha (alpha));
                 g.setFont (Theme::font (12.0f, 600));
                 g.drawFittedText (juce::String (chord::arp::toneNumber (st.note, colour)),
                                   c.toNearestInt(), juce::Justification::centred, 1, 0.7f);
             }
             if (i % 4 == 0)   // marca de cada negra
             {
-                g.setColour ((st.on ? juce::Colour (0xff16161c) : dim).withMultipliedAlpha (alpha * 0.6f));
+                g.setColour ((st.on ? (on.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff0b1a2e) : juce::Colour (0xffeef6ff)) : dim).withMultipliedAlpha (alpha * 0.6f));
                 g.fillEllipse (c.getX() + 3.0f, c.getY() + 3.0f, 3.5f, 3.5f);
             }
             if (i == playing) { g.setColour (text); g.drawRoundedRectangle (c.reduced (0.5f), 3.0f, 1.5f); }
