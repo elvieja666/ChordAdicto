@@ -104,6 +104,7 @@ private:
     juce::Rectangle<float> keysArea() const;
     void setAt (juce::Point<float>);
     int roleAt (juce::Point<float>, bool needRow, int* row) const;
+    float cellH() const;
 };
 
 // ============================================================================

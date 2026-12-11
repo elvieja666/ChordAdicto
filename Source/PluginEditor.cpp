@@ -473,7 +473,7 @@ void ArpStepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 // ============================================================================
 namespace
 {
-    constexpr float vLabelH = 14.0f, vCellH = 14.0f;
+    constexpr float vLabelH = 14.0f, vLegendH = 14.0f;
     const char* roleShort (int role, int colour)
     {
         switch (role)
@@ -507,18 +507,24 @@ std::vector<int> VoicingEditor::roles() const
     return r;
 }
 
+// alto de cada fila de la grilla: lo que entre (arriba los nombres de las notas, abajo las referencias)
+float VoicingEditor::cellH() const
+{
+    return juce::jlimit (12.0f, 28.0f, ((float) getHeight() - vLabelH - 2.0f - vLegendH) / 5.0f);
+}
+
+// grilla y teclado ocupan todo el alto del editor (5 del header arriba y 5 del borde abajo, lo pone el editor)
 juce::Rectangle<float> VoicingEditor::gridArea() const
 {
     auto r = getLocalBounds().toFloat();
-    return r.removeFromLeft (juce::jmin (r.getWidth() * 0.45f, 260.0f)).withHeight (vLabelH + 5 * vCellH + 4.0f);
+    return r.removeFromLeft (juce::jmin (r.getWidth() * 0.45f, 260.0f)).withHeight (vLabelH + 2.0f + 5 * cellH());
 }
 
 juce::Rectangle<float> VoicingEditor::keysArea() const
 {
     auto r = getLocalBounds().toFloat();
     r.removeFromLeft (gridArea().getWidth() + 26.0f);
-    r.removeFromRight (12.0f);   // lugar para las flechitas
-    return r.withTrimmedTop (vLabelH + 2.0f).withHeight (5 * vCellH).withTrimmedBottom (2.0f);
+    return r;   // de arriba a abajo y hasta el borde derecho
 }
 
 void VoicingEditor::resized() {}
@@ -550,7 +556,7 @@ void VoicingEditor::paint (juce::Graphics& g)
         for (int row = 0; row < 5; ++row)
         {
             const int value = 2 - row;
-            auto cell = juce::Rectangle<float> (x, area.getY() + vLabelH + 2.0f + (float) row * vCellH, colW, vCellH).reduced (2.0f, 1.0f);
+            auto cell = juce::Rectangle<float> (x, area.getY() + vLabelH + 2.0f + (float) row * cellH(), colW, cellH()).reduced (2.0f, 1.0f);
             const bool on = value == off;
             g.setColour (on ? (mine ? accent : text.withAlpha (0.55f)) : (value == 0 ? panel2.brighter (0.08f) : panel2));
             g.fillRoundedRectangle (cell, 3.0f);
@@ -562,7 +568,7 @@ void VoicingEditor::paint (juce::Graphics& g)
 
     // referencias
     {
-        auto lg = juce::Rectangle<float> (area.getX() + 2.0f, area.getBottom() + 3.0f, area.getWidth(), 11.0f);
+        auto lg = juce::Rectangle<float> (area.getX() + 2.0f, (float) getHeight() - 11.0f, area.getWidth(), 11.0f);
         g.setFont (juce::FontOptions (9.5f));
         auto item = [&] (juce::Colour c, const juce::String& t)
         {
@@ -642,7 +648,7 @@ void VoicingEditor::paint (juce::Graphics& g)
     }
     if (above)
     {
-        juce::Path t; t.addTriangle (keys.getRight() + 9.0f, cy, keys.getRight() + 2.0f, cy - 6.0f, keys.getRight() + 2.0f, cy + 6.0f);
+        juce::Path t; t.addTriangle (keys.getRight() - 2.0f, cy, keys.getRight() - 9.0f, cy - 6.0f, keys.getRight() - 9.0f, cy + 6.0f);   // adentro del teclado
         g.fillPath (t);
     }
 }
@@ -654,7 +660,7 @@ int VoicingEditor::roleAt (juce::Point<float> p, bool needRow, int* row) const
     if (rs.empty() || ! area.contains (p)) return -1;
     if (needRow && p.y < area.getY() + vLabelH + 2.0f) return -1;
     const int c = juce::jlimit (0, (int) rs.size() - 1, (int) ((p.x - area.getX()) / (area.getWidth() / (float) rs.size())));
-    if (row != nullptr) *row = juce::jlimit (0, 4, (int) ((p.y - area.getY() - vLabelH - 2.0f) / vCellH));
+    if (row != nullptr) *row = juce::jlimit (0, 4, (int) ((p.y - area.getY() - vLabelH - 2.0f) / cellH()));
     return rs[(size_t) c];
 }
 
