@@ -61,7 +61,6 @@ El arpegio arranca con 16 pasos en la fundamental (también *Funciones → Reini
 | **Pasos** | Largo del patrón: 1 a 32. |
 | **Velocidad** | 1/32, 1/16T, 1/16, 1/8T, 1/8 o 1/4. |
 | **Octavas** | 1 a 4: en cada vuelta el patrón sube una octava y después vuelve. |
-| **Registro** | En qué octava cae la fundamental del i: Grave (octava 1), Medio (2) o Alto (3). Los otros grados suben desde ahí, en orden del i al VII (con *Voice leading* prendido en el pad, se quedan cerca del i). |
 | **Latch** | El arp sigue sonando al soltar la tecla, hasta que tocás otro acorde o apagás el Latch. |
 | **Colores** | Cada nota del acorde tiene su color en la grilla: **1 violeta, 3 celeste, 5 verde, 7 naranja, 9 rosa, 11/4ta amarillo**. Así se ve qué suena en cada paso sin leer el número. Las notas que el color del acorde no tiene se ven en gris (no suenan). |
 | **Deshacer / Rehacer** | Las dos flechitas al lado de *Funciones* (o ⌘Z / ⇧⌘Z con la ventana del plugin enfocada; en Logic puede que el atajo lo tome Logic, las flechitas andan siempre). Deshacen cualquier cambio en la grilla y en el largo: clicks, arrastres (un arrastre entero es un solo paso), la rueda, funciones, pegar y cargar presets. El historial dura mientras el plugin está abierto en la sesión. |

@@ -111,7 +111,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     choice ("arpRate",    "Arp velocidad", arpRates, 2);
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "arpSteps", 1 }, "Arp pasos", 1, chord::arp::maxSteps, 16));
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "arpOctaves", 1 }, "Arp octavas", 1, 4, 1));
-    choice ("arpReg",     "Arp registro", namesOf (3, chord::arp::registerName), 1);
     toggle ("arpLatch",   "Arp latch", false);
 
     return l;
@@ -172,7 +171,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
         s.strumMs = strumDivBeats ((int) get ("strumDiv")) * 60000.0 / juce::jmax (1.0, lastBpm.load());
     s.strumDown = get ("strumDir") > 0.5f;
 
-    s.arp.reg         = (int) get ("arpReg");
+    s.arp.reg         = 1;   // registro fijo (Medio): la octava la da "Octava de acordes"
     s.arp.commonTones = false;   // se define por acorde (renglon Registro)
     s.arp.majorV      = s.majorV;
     s.arp.fold        = false;

@@ -869,7 +869,6 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     combo ("arpSteps",   "Pasos");
     combo ("arpRate",    "Velocidad");
     combo ("arpOctaves", "Octavas");
-    combo ("arpReg",     "Registro");
     toggle ("arpLatch",  "Latch");
     static_cast<juce::ToggleButton*> (controls.at ("arpLatch")->control.get())
         ->setTooltip (juce::CharPointer_UTF8 ("El arpegio sigue sonando cuando solt\xc3\xa1s la tecla, hasta que toques otro acorde."));
@@ -1280,9 +1279,9 @@ void ChordAdictoEditor::resized()
 
         auto left = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH + space, colW, sectionArp.getHeight() - headerH - 2 * space);
         // (columna angosta: el nombre arriba de cada combo)
-        const char* ids[] = { "arpSteps", "arpRate", "arpOctaves", "arpReg" };
-        const int labelH = 11, rowH = left.getHeight() / 4;
-        for (int i = 0; i < 4; ++i)
+        const char* ids[] = { "arpSteps", "arpRate", "arpOctaves" };
+        const int labelH = 11, rowH = left.getHeight() / 3;
+        for (int i = 0; i < 3; ++i)
         {
             auto row = left.removeFromTop (rowH);
             auto& c = *controls.at (ids[i]);

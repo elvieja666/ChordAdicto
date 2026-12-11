@@ -560,7 +560,7 @@ int main()
         };
 
         setParam (p, "rhy1", chord::Arpegio);
-        setParam (p, "arpReg", 2);
+        setParam (p, "trigOct", 2);       // una octava arriba (antes: registro Alto)
         setParam (p, "arpRate", 2);       // 1/16
         setParam (p, "arpOctaves", 1);
         setParam (p, "arpLatch", 0.0f);
@@ -722,6 +722,7 @@ int main()
         int ons = 0; for (auto* e : *mf.getTrack (0)) ons += e->message.isNoteOn();
         check (ons == 16, "Pad arrastrado con arpegio: 16 notas");
         setParam (p, "rhy1", chord::Sostenido);
+        setParam (p, "trigOct", 1);
 
         // Estado: los pasos y el largo se guardan
         p.setArpStep (2, { true, 2, -2, arp::lenLegato });
