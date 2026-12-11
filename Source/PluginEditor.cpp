@@ -10,9 +10,9 @@ namespace
     const juce::Colour dim     = Theme::inkDim;
     const juce::Colour accent  = Theme::inkStrong;   // lo prendido: blanco
     const juce::Colour line    = Theme::line;
-    // las notas del arp: monocromo de azules (de claro a oscuro: 9, 1, 3, 5, 7, 11)
-    const juce::Colour blue9 { 0xffd2e8ff }, blue1 { 0xffa6d1ff }, blue3 { 0xff6cb0f2 },
-                       blue5 { 0xff3b88d6 }, blue7 { 0xff2463ad }, blue11 { 0xff163f78 };
+    // las notas del arp: monocromo de azules, de claro a oscuro siguiendo el acorde: 1, 3, 5, 7, 9, 11
+    const juce::Colour blue1 { 0xffd2e8ff }, blue3 { 0xffa6d1ff }, blue5 { 0xff6cb0f2 },
+                       blue7 { 0xff3b88d6 }, blue9 { 0xff2463ad }, blue11 { 0xff163f78 };
 
     constexpr int margin = 16, gap = 10;
     constexpr int topH = 56, padComboH = 20;
@@ -188,7 +188,7 @@ int ArpStepGrid::shownColour() const
 
 namespace
 {
-    // Un azul por nota del acorde: 1 claro, 3, 5 y 7 cada vez mas oscuros; 9 el mas claro y 11 el mas oscuro
+    // Un azul por nota del acorde: cuanto mas arriba en el acorde (1, 3, 5, 7, 9, 11), mas oscuro
     juce::Colour toneColour (int note)
     {
         switch (note)
