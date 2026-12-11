@@ -1098,13 +1098,6 @@ void ChordAdictoEditor::paint (juce::Graphics& g)
 {
     g.fillAll (bg);
 
-    // Titulo
-    g.setColour (text);
-    g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    g.drawText ("CHORD", margin, 0, 90, topH, juce::Justification::centredLeft);
-    g.setColour (pink);
-    g.drawText ("ADICTO", margin + 86, 0, 120, topH, juce::Justification::centredLeft);
-
     auto section = [&] (juce::Rectangle<int> r, const juce::String& title, juce::Colour c)
     {
         if (r.isEmpty()) return;
@@ -1136,8 +1129,7 @@ void ChordAdictoEditor::resized()
     auto area = getLocalBounds().reduced (margin, 0);
 
     // Arriba
-    auto top = area.removeFromTop (topH);
-    top.removeFromLeft (220);
+    auto top = area.removeFromTop (topH);   // sin el nombre del plugin: los controles arrancan alineados con la columna Acordes
     const int cy = (topH - 46) / 2 + 2;
     auto topRow = top.withY (cy).withHeight (44);
     place ("key", topRow.removeFromLeft (80));       topRow.removeFromLeft (gap);
