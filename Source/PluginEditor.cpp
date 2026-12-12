@@ -10,9 +10,9 @@ namespace
     const juce::Colour dim     = Theme::inkDim;
     const juce::Colour accent  = Theme::inkStrong;   // lo prendido: blanco
     const juce::Colour line    = Theme::line;
-    // las notas del arp: monocromo de azules, de claro a oscuro siguiendo el acorde: 1, 3, 5, 7, 9, 11
-    const juce::Colour blue1 { 0xffd2e8ff }, blue3 { 0xffa6d1ff }, blue5 { 0xff6cb0f2 },
-                       blue7 { 0xff3b88d6 }, blue9 { 0xff2463ad }, blue11 { 0xff163f78 };
+    // las notas del arp: monocromo de azules, del mas claro al mas oscuro (6 tonos)
+    const juce::Colour blueA { 0xffd2e8ff }, blueB { 0xffa6d1ff }, blueC { 0xff6cb0f2 },   // A el mas claro ... F el mas oscuro
+                       blueD { 0xff3b88d6 }, blueE { 0xff2463ad }, blueF { 0xff163f78 };
 
     constexpr int margin = 16, gap = 10;
     constexpr int topH = 56, padComboH = 20;
@@ -188,17 +188,18 @@ int ArpStepGrid::shownColour() const
 
 namespace
 {
-    // Un azul por nota del acorde: cuanto mas arriba en el acorde (1, 3, 5, 7, 9, 11), mas oscuro
+    // Un azul por nota, de claro a oscuro segun lo grave o agudo que suena dentro de la octava:
+    // 1, 9 (suena como 2), 3, 11 (suena como 4), 5, 7
     juce::Colour toneColour (int note)
     {
         switch (note)
         {
-            case 0:  return blue1;
-            case 1:  return blue9;
-            case 2:  return blue3;
-            case 3:  return blue11;
-            case 4:  return blue5;
-            default: return blue7;
+            case 0:  return blueA;    // 1
+            case 1:  return blueB;    // 9 (2)
+            case 2:  return blueC;    // 3
+            case 3:  return blueD;    // 11 (4)
+            case 4:  return blueE;    // 5
+            default: return blueF;   // 7
         }
     }
 }
@@ -615,7 +616,7 @@ void VoicingEditor::paint (juce::Graphics& g)
         {
             if (! inScaleNote[n % 12]) return {};
             const bool tonic = n % 12 == tonicPc;
-            return tonic ? blue9 : blue5;   // azules como el arp: la escala en celeste, la tonica en azul oscuro
+            return tonic ? blueE : blueC;   // azules como el arp (los mismos tonos de antes): la escala en celeste, la tonica en azul oscuro
         }
         for (auto& v : notes) if (v.note == n) return black ? (v.role < 0 ? Theme::inkFaint : Theme::inkDim) : (v.role < 0 ? juce::Colour (0xff5a5a5a) : juce::Colour (0xff8c8c8c));
         return {};
