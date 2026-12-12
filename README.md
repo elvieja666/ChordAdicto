@@ -21,6 +21,8 @@ Formatos: **AU** (MIDI FX en Logic) y **VST3**, para macOS (Intel y Apple Silico
 
 ## Controles
 
+Al abrir el plugin arranca en **C menor**, con **Voice leading, Abierto y Bajo apagados** en los 7 pads.
+
 **Option + click** (Alt + click en Windows) en cualquier control lo vuelve a su valor por defecto: tónica, escala, colores, botones, strum, ajustes del arpegio, etc. En *Cambiar todos* lo hace en los 7 pads. En la grilla del arpegio vuelve ese paso a su valor por defecto (a la izquierda del renglón, en el espacio libre: todos los pasos), y en la grilla de Voicing la nota vuelve a ser automática.
 
 | Sección | Control | Qué hace |

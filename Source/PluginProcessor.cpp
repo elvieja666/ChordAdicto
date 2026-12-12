@@ -73,7 +73,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
     auto toggle = [&] (const String& id, const String& name, bool def)
     { l.add (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def)); };
 
-    choice ("key",     "Tonica",  keyNames, 9);
+    choice ("key",     "Tonica",  keyNames, 0);   // por defecto: C menor
     choice ("scale",   "Escala",  namesOf (chord::numScales, chord::scaleName), chord::Menor);
     choice ("trigOct", "Octava de acordes", triggerOctaves, 1);
     toggle ("majorV",  "V mayor", false);
@@ -89,7 +89,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChordAdictoProcessor::create
         choice (degreeId ("rhy", d), "Ritmo " + String (d + 1), rhythms, chord::Sostenido);
         toggle (degreeId ("place", d), "Voice leading " + String (d + 1), false);   // apagado = Normal
         toggle (degreeId ("open", d), "Abierto " + String (d + 1), false);
-        toggle (degreeId ("bass", d), "Bajo " + String (d + 1), true);
+        toggle (degreeId ("bass", d), "Bajo " + String (d + 1), false);
     }
 
 

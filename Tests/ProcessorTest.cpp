@@ -87,6 +87,30 @@ int main()
     p.prepareToPlay (48000.0, 512);
     juce::int64 clock = 0;
 
+    // 0) Valores por defecto: C menor, sin Voice leading, sin Abierto, sin Bajo (con un procesador aparte)
+    {
+        ChordAdictoProcessor q;
+        FakePlayHead qh;
+        q.setPlayHead (&qh);
+        q.prepareToPlay (48000.0, 512);
+        juce::int64 qclock = 0;
+        bool ok = q.apvts.getRawParameterValue ("key")->load() == 0.0f
+               && (int) q.apvts.getRawParameterValue ("scale")->load() == chord::Menor;
+        for (int d = 0; d < 7; ++d)
+            ok &= q.apvts.getRawParameterValue ("place" + juce::String (d + 1))->load() < 0.5f
+               && q.apvts.getRawParameterValue ("open" + juce::String (d + 1))->load() < 0.5f
+               && q.apvts.getRawParameterValue ("bass" + juce::String (d + 1))->load() < 0.5f;
+        check (ok, "Por defecto: C menor, Voice leading, Abierto y Bajo apagados");
+        auto out = run (q, &qh, { { 100, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },
+                                  { 4000, juce::MidiMessage::noteOff (1, 60) } }, 10, qclock);
+        std::vector<int> v; for (auto& e : out) if (e.m.isNoteOn()) v.push_back (e.m.getNoteNumber() % 12);
+        std::sort (v.begin(), v.end()); v.erase (std::unique (v.begin(), v.end()), v.end());
+        check (v == std::vector<int> { 0, 3, 7 }, "Por defecto: C3 toca Cm (C, Eb, G)");
+    }
+    // el resto de las pruebas estan escritas en A menor con Bajo prendido
+    setParam (p, "key", 9);
+    for (int d = 1; d <= 7; ++d) setParam (p, ("bass" + juce::String (d)).toRawUTF8(), 1.0f);
+
     // 1) Sostenido: C3 (60) en A menor -> Am con bajo, 5 notas
     {
         auto out = run (p, &ph, { { 100, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },

@@ -157,7 +157,7 @@ private:
 
     struct Settings
     {
-        int key = 9, scale = chord::Menor, triggerBase = 48;
+        int key = 0, scale = chord::Menor, triggerBase = 48;
         bool scaleLock = false;   // "Solo escala": de lo que pasa tal cual, solo suenan las notas de la escala
         int soundShift = 0;   // semitonos que corre el sonido segun "Octava de acordes"
         bool majorV = false;
