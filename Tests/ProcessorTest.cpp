@@ -101,11 +101,11 @@ int main()
                && q.apvts.getRawParameterValue ("open" + juce::String (d + 1))->load() < 0.5f
                && q.apvts.getRawParameterValue ("bass" + juce::String (d + 1))->load() < 0.5f;
         check (ok, "Por defecto: C menor, Voice leading, Abierto y Bajo apagados");
-        auto out = run (q, &qh, { { 100, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },
-                                  { 4000, juce::MidiMessage::noteOff (1, 60) } }, 10, qclock);
+        auto out = run (q, &qh, { { 100, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                                  { 4000, juce::MidiMessage::noteOff (1, 48) } }, 10, qclock);
         std::vector<int> v; for (auto& e : out) if (e.m.isNoteOn()) v.push_back (e.m.getNoteNumber() % 12);
         std::sort (v.begin(), v.end()); v.erase (std::unique (v.begin(), v.end()), v.end());
-        check (v == std::vector<int> { 0, 3, 7 }, "Por defecto: C3 toca Cm (C, Eb, G)");
+        check (v == std::vector<int> { 0, 3, 7 }, "Por defecto: C2 toca Cm (C, Eb, G)");
     }
     // el resto de las pruebas estan escritas en A menor con Bajo prendido
     setParam (p, "key", 9);
@@ -113,8 +113,8 @@ int main()
 
     // 1) Sostenido: C3 (60) en A menor -> Am con bajo, 5 notas
     {
-        auto out = run (p, &ph, { { 100, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },
-                                  { 20000, juce::MidiMessage::noteOff (1, 60) } }, 60, clock);
+        auto out = run (p, &ph, { { 100, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                                  { 20000, juce::MidiMessage::noteOff (1, 48) } }, 60, clock);
         check (countOns (out) == 4 && countOffs (out) == 4, "Sostenido: triada entera (3) + bajo = 4 on y 4 off");
         std::printf ("      notas:");
         for (auto& e : out) if (e.m.isNoteOn()) std::printf (" %s", chord::noteName (e.m.getNoteNumber()).c_str());
@@ -140,11 +140,11 @@ int main()
                                            { clock + 2000, juce::MidiMessage::noteOff (1, key) } }, 6, clock));
         };
         bool same = true;
-        for (int second : { 62, 64, 65, 67, 69, 71 })   // D3, E3, F3, G3, A3, B3
+        for (int second : { 50, 52, 53, 55, 57, 59 })   // D2, E2, F2, G2, A2, B2
         {
-            const auto first = play (60);
+            const auto first = play (48);
             play (second);
-            same &= play (60) == first;
+            same &= play (48) == first;
         }
         check (same, "Fijo: volver al primer acorde suena igual");
     }
@@ -160,10 +160,10 @@ int main()
             std::sort (n.begin(), n.end());
             return n;
         };
-        const auto normal = play (65);   // iv (Dm en A menor): bajo D, D F A
+        const auto normal = play (53);   // iv (Dm en A menor): bajo D, D F A
         // Voicing por pad: la 3ra (F) una octava arriba, el resto igual; el bajo sigue abajo de todo
         p.setPadOffset (3, 2, 1);
-        const auto third = play (65);
+        const auto third = play (53);
         {
             std::vector<int> expect = normal;
             for (auto& n : expect) if (n % 12 == 5 && n != normal.front()) n += 12;
@@ -202,7 +202,7 @@ int main()
             p.padVoicingAction (3, ChordAdictoProcessor::ResetVoicing);
             check (voices() == base && ! p.padVoicingEdited (3), "Reset: vuelve al voicing original");
         }
-        check (play (65) == normal, "Registro: Normal / Voice leading sin flechas");
+        check (play (53) == normal, "Registro: Normal / Voice leading sin flechas");
     }
 
     // 2) Teclado: solo la octava de acordes toca acordes; el resto pasa tal cual
@@ -216,39 +216,39 @@ int main()
             std::sort (v.begin(), v.end());
             return v;
         };
-        const auto base = chordAt (60);   // los acordes se tocan siempre en C3
+        const auto base = chordAt (48);   // los acordes se tocan siempre en C2
         auto shifted = [] (std::vector<int> v, int d) { for (auto& n : v) n += d; return v; };
-        check (base.size() >= 3, "Teclado: C3 toca el I");
+        check (base.size() >= 3, "Teclado: C2 toca el I");
         (void) shifted;
-        check (chordAt (72) == std::vector<int> { 72 } && chordAt (36) == std::vector<int> { 36 } && chordAt (49) == std::vector<int> { 49 } && chordAt (48) == std::vector<int> { 48 },
-               "Teclado: fuera de la octava de C3 las notas pasan tal cual");
-        // Teclas negras (A menor; se tocan en C3, los acordes suenan en C2)
-        check (chordAt (61) == std::vector<int> { 69 }, "Pentatonica: C#3 = A3 (una octava arriba de la de acordes)");
-        check (chordAt (63) == std::vector<int> { 72 } && chordAt (66) == std::vector<int> { 74 }
-               && chordAt (68) == std::vector<int> { 76 } && chordAt (70) == std::vector<int> { 79 }, "Pentatonica menor: A C D E G");
+        check (chordAt (72) == std::vector<int> { 72 } && chordAt (36) == std::vector<int> { 36 } && chordAt (61) == std::vector<int> { 61 } && chordAt (60) == std::vector<int> { 60 },
+               "Teclado: fuera de la octava de C2 las notas pasan tal cual");
+        // Teclas negras (A menor; se tocan en C2, los acordes suenan en C2)
+        check (chordAt (49) == std::vector<int> { 69 }, "Pentatonica: C#2 = A3 (una octava arriba de la de acordes)");
+        check (chordAt (51) == std::vector<int> { 72 } && chordAt (54) == std::vector<int> { 74 }
+               && chordAt (56) == std::vector<int> { 76 } && chordAt (58) == std::vector<int> { 79 }, "Pentatonica menor: A C D E G");
         setParam (p, "scale", chord::Mayor);
-        check (chordAt (63) == std::vector<int> { 71 }, "Pentatonica mayor (A mayor): D# = B");
+        check (chordAt (51) == std::vector<int> { 71 }, "Pentatonica mayor (A mayor): D# = B");
         setParam (p, "scale", chord::Menor);
 
         setParam (p, "blackKeys", 1);   // Bajo del acorde: el ultimo tocado
-        chordAt (64);                   // E3 = iii (C mayor en A menor)
-        check (chordAt (61) == std::vector<int> { 48 } && chordAt (63) == std::vector<int> { 52 }
-               && chordAt (66) == std::vector<int> { 55 } && chordAt (68) == std::vector<int> { 59 }
-               && chordAt (70) == std::vector<int> { 60 }, "Bajo: C E G B C del III");
+        chordAt (52);                   // E3 = iii (C mayor en A menor)
+        check (chordAt (49) == std::vector<int> { 48 } && chordAt (51) == std::vector<int> { 52 }
+               && chordAt (54) == std::vector<int> { 55 } && chordAt (56) == std::vector<int> { 59 }
+               && chordAt (58) == std::vector<int> { 60 }, "Bajo: C E G B C del III");
 
         setParam (p, "blackKeys", 2);   // Acordes prestados
         {
             auto pcs = [] (std::vector<int> v) { std::vector<int> o; for (int n : v) o.push_back (n % 12); std::sort (o.begin(), o.end());
                                                  o.erase (std::unique (o.begin(), o.end()), o.end()); return o; };
-            check (pcs (chordAt (61)) == std::vector<int> { 2, 5, 10 }, "Prestados en A menor: C# = Bb (bII)");
-            check (pcs (chordAt (66)) == std::vector<int> { 4, 8, 11 }, "Prestados en A menor: F# = E (V mayor)");
-            check (chordAt (49) == std::vector<int> { 49 }, "Prestados: fuera de la octava de C3 la negra pasa tal cual");
+            check (pcs (chordAt (49)) == std::vector<int> { 2, 5, 10 }, "Prestados en A menor: C# = Bb (bII)");
+            check (pcs (chordAt (54)) == std::vector<int> { 4, 8, 11 }, "Prestados en A menor: F# = E (V mayor)");
+            check (chordAt (61) == std::vector<int> { 61 }, "Prestados: fuera de la octava de C2 la negra pasa tal cual");
         }
 
         setParam (p, "blackKeys", 3);
-        check (chordAt (61) == std::vector<int> { 61 }, "Negras: Pasan tal cual");
+        check (chordAt (49) == std::vector<int> { 49 }, "Negras: Pasan tal cual");
         setParam (p, "blackKeys", 4);
-        check (chordAt (61).empty() && chordAt (49) == std::vector<int> { 49 }, "Negras: Apagadas (solo en la octava de C3)");
+        check (chordAt (49).empty() && chordAt (61) == std::vector<int> { 61 }, "Negras: Apagadas (solo en la octava de C2)");
         setParam (p, "blackKeys", 0);
 
         // Sesion vieja con "Otras notas pasan" apagado -> Apagadas
@@ -268,8 +268,8 @@ int main()
         auto count = [&] (int colour)
         {
             setParam (p, "chordCol1", colour);
-            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 80) },
-                                      { clock + 3000, juce::MidiMessage::noteOff (1, 60) } }, 10, clock);
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 80) },
+                                      { clock + 3000, juce::MidiMessage::noteOff (1, 48) } }, 10, clock);
             return countOns (out);
         };
         check (count (chord::Triada) == 4 && count (chord::Septima) == 5 && count (chord::Novena) == 6 && count (chord::Power) == 3,
@@ -367,13 +367,13 @@ int main()
     // 2d) El tecladito ve todo lo que suena: acordes y teclas negras (pentatonica)
     {
         setParam (p, "blackKeys", 0);
-        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },
-                       { clock + 20, juce::MidiMessage::noteOn (1, 61, (juce::uint8) 90) } }, 2, clock);
+        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                       { clock + 20, juce::MidiMessage::noteOn (1, 49, (juce::uint8) 90) } }, 2, clock);
         const auto v = p.padVoicingNotes (0);
         bool all = p.isSounding (69);   // C#2 = A3 de la pentatonica
         for (auto& n : v) all &= p.isSounding (n.note);
         check (all, "Tecladito: suenan el acorde y la nota de la pentatonica");
-        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 60) }, { clock + 10, juce::MidiMessage::noteOff (1, 61) } }, 2, clock);
+        run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 48) }, { clock + 10, juce::MidiMessage::noteOff (1, 49) } }, 2, clock);
         bool none = true;
         for (int n = 0; n < 128; ++n) none &= ! p.isSounding (n);
         check (none, "Tecladito: al soltar no queda nada marcado");
@@ -389,23 +389,23 @@ int main()
             std::sort (v.begin(), v.end()); return v;
         };
         auto shifted = [] (std::vector<int> v, int d) { for (auto& n : v) n += d; return v; };
-        check (p.triggerBaseNote() == 60, "Los acordes se tocan en C3 (60)");
-        const auto c2 = play (60);
+        check (p.triggerBaseNote() == 48, "Los acordes se tocan en C2 (48)");
+        const auto c2 = play (48);
         std::vector<int> prevC2; for (auto& n : p.padVoicingNotes (0)) prevC2.push_back (n.note);
         setParam (p, "trigOct", 2);   // suenan en C3
-        check (p.triggerBaseNote() == 60, "Octava de acordes en C3: se siguen tocando en C3");
-        const auto c3 = play (60);
+        check (p.triggerBaseNote() == 48, "Octava de acordes en C3: se siguen tocando en C2");
+        const auto c3 = play (48);
         std::vector<int> prevC3; for (auto& n : p.padVoicingNotes (0)) prevC3.push_back (n.note);
         check (! c2.empty() && c3 == shifted (c2, 12), "Octava de acordes en C3: el acorde suena una octava arriba");
         check (prevC3 == shifted (prevC2, 12), "Octava de acordes en C3: el editor de voicing tambien");
-        check (play (48) == std::vector<int> { 48 }, "Octava de acordes en C3: C2 del teclado pasa tal cual");
-        const auto pentaUp = play (61);
+        check (play (60) == std::vector<int> { 60 }, "Octava de acordes en C3: C3 del teclado pasa tal cual");
+        const auto pentaUp = play (49);
         setParam (p, "trigOct", 1);
-        check (pentaUp == shifted (play (61), 12), "Octava de acordes en C3: las negras tambien suben");
+        check (pentaUp == shifted (play (49), 12), "Octava de acordes en C3: las negras tambien suben");
         setParam (p, "rhy1", chord::Arpegio);
-        const auto a2 = play (60);
+        const auto a2 = play (48);
         setParam (p, "trigOct", 0);   // C1
-        const auto a1 = play (60);
+        const auto a1 = play (48);
         check (! a2.empty() && a1 == shifted (a2, -12), "Octava de acordes en C1: el arpegio suena una octava abajo (tocando C3)");
         setParam (p, "trigOct", 1);
         setParam (p, "rhy1", chord::Sostenido);
@@ -434,15 +434,15 @@ int main()
             ok &= on.empty() && off.empty();
         }
         check (ok, "Solo escala: en A menor suenan C D E F G A B y no suenan C# D# F# G# A#");
-        // en la octava de C3 tampoco hay acordes: notas sueltas de la escala
+        // en la octava de C2 tampoco hay acordes: notas sueltas de la escala
         {
             bool c3 = true;
             for (int key : { 60, 62, 64, 65, 67, 69, 71 }) { const auto [on, off] = play (key); c3 &= on == std::vector<int> { key } && off == std::vector<int> { key }; }
             for (int key : { 61, 63, 66, 68, 70 })         { const auto [on, off] = play (key); c3 &= on.empty() && off.empty(); }
-            check (c3, "Solo escala: en C3 tampoco suenan acordes, solo las notas de la escala sueltas");
+            check (c3, "Solo escala: en C2 tampoco suenan acordes, solo las notas de la escala sueltas");
         }
         setParam (p, "blackKeys", 3);   // negras de C3 que pasan tal cual: tampoco suenan
-        check (play (61).first.empty(), "Solo escala: negra de C3 que pasa tal cual (C#) no suena");
+        check (play (49).first.empty(), "Solo escala: negra de C3 que pasa tal cual (C#) no suena");
         setParam (p, "blackKeys", 0);
         setParam (p, "majorV", 1.0f);
         check (play (56).first == std::vector<int> { 56 }, "Solo escala con V mayor: la sensible (G#) vale");
@@ -450,16 +450,16 @@ int main()
         // cambiar "Solo escala" con la tecla apretada no deja notas colgadas ni sueltas de mas
         {
             setParam (p, "scaleLock", 0.0f);
-            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 49, (juce::uint8) 80) } }, 2, clock);
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 61, (juce::uint8) 80) } }, 2, clock);
             setParam (p, "scaleLock", 1.0f);
-            auto out2 = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 49) } }, 2, clock);
+            auto out2 = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOff (1, 61) } }, 2, clock);
             int on = 0, off = 0;
-            for (auto& e : out) on += e.m.isNoteOn() && e.m.getNoteNumber() == 49;
-            for (auto& e : out2) off += e.m.isNoteOff() && e.m.getNoteNumber() == 49;
+            for (auto& e : out) on += e.m.isNoteOn() && e.m.getNoteNumber() == 61;
+            for (auto& e : out2) off += e.m.isNoteOff() && e.m.getNoteNumber() == 61;
             check (on == 1 && off == 1, "Solo escala: prenderlo con la tecla apretada igual suelta la nota que sono");
             setParam (p, "scaleLock", 0.0f);
         }
-        check (play (49).first == std::vector<int> { 49 }, "Solo escala apagado: pasa tal cual");
+        check (play (61).first == std::vector<int> { 61 }, "Solo escala apagado: pasa tal cual");
     }
 
     // 2f) El arp sigue el voicing del pad: la 3ra +1 sube la 3ra del arp; el resto igual
@@ -469,8 +469,8 @@ int main()
         auto play = [&]
         {
             ph.playing = true; ph.ppq = 0.0;
-            auto out = run (p, &ph, { { clock + 3, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 80) } }, 47, clock);
-            auto o2 = run (p, &ph, { { clock + 3, juce::MidiMessage::noteOff (1, 60) } }, 1, clock);
+            auto out = run (p, &ph, { { clock + 3, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 80) } }, 47, clock);
+            auto o2 = run (p, &ph, { { clock + 3, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);
             ph.ppq = 0.0; run (p, &ph, {}, 2, clock); ph.playing = false;
             std::vector<int> v; for (auto& e : out) if (e.m.isNoteOn()) v.push_back (e.m.getNoteNumber());
             return v;
@@ -520,8 +520,8 @@ int main()
     {
         setParam (p, "rhy1", chord::Strum);
         const auto t0 = clock + 50;
-        auto out = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100) },
-                                  { t0 + 48000, juce::MidiMessage::noteOff (1, 60) } }, 120, clock);
+        auto out = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 100) },
+                                  { t0 + 48000, juce::MidiMessage::noteOff (1, 48) } }, 120, clock);
         std::vector<juce::int64> times;
         for (auto& e : out) if (e.m.isNoteOn()) times.push_back (e.t - t0);
         bool ok = times.size() == 4;
@@ -533,8 +533,8 @@ int main()
     // 4) Strum soltado antes de terminar: no quedan notas colgadas
     {
         const auto t0 = clock + 50;
-        auto out = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100) },
-                                  { t0 + 2000, juce::MidiMessage::noteOff (1, 60) } }, 20, clock);
+        auto out = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 100) },
+                                  { t0 + 2000, juce::MidiMessage::noteOff (1, 48) } }, 20, clock);
         check (countOns (out) == 2 && countOffs (out) == 2, "Strum cortado: 2 on, 2 off");
     }
 
@@ -576,7 +576,7 @@ int main()
             for (auto& e : ev) if (e.m.isNoteOn()) v.push_back ({ e.t, e.m.getNoteNumber() });
             return v;
         };
-        auto holdBars = [&] (double bars, int key = 60)
+        auto holdBars = [&] (double bars, int key = 48)
         {
             ph.playing = true; ph.ppq = 0.0;
             const int blocks = (int) std::floor (bars * 96000.0 / 512.0) - 2;   // se suelta antes del final del compas
@@ -690,8 +690,8 @@ int main()
         // Transporte parado: arranca al tocar, se suelta a mitad de paso sin colgarse
         {
             const auto t0 = clock + 77;
-            auto o2 = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },
-                                     { t0 + 6000 * 5 + 2500, juce::MidiMessage::noteOff (1, 60) } }, 110, clock);
+            auto o2 = run (p, &ph, { { t0, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                                     { t0 + 6000 * 5 + 2500, juce::MidiMessage::noteOff (1, 48) } }, 110, clock);
             // transporte parado: se corta al soltar (a mitad del paso 6)
             check (countOns (o2) == 6 && countOffs (o2) == 6 && o2.front().t == t0, "Arp parado: arranca al tocar y se corta al soltar");
         }
@@ -699,10 +699,10 @@ int main()
         // Loop: el transporte vuelve al compas 1 con la tecla apretada
         {
             ph.playing = true; ph.ppq = 0.0;
-            auto o3 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) } }, 100, clock);
+            auto o3 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 100, clock);
             ph.ppq = 0.0;
             auto o4 = run (p, &ph, {}, 100, clock);
-            auto o5 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 60) } }, 30, clock);   // incluye la media negra de despues
+            auto o5 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 30, clock);   // incluye la media negra de despues
             ph.playing = false;
             o3.insert (o3.end(), o4.begin(), o4.end()); o3.insert (o3.end(), o5.begin(), o5.end());
             check (countOns (o3) == countOffs (o3) && countOns (o3) >= 16, "Arp con loop: sigue y no cuelga");
@@ -712,8 +712,8 @@ int main()
         setParam (p, "arpLatch", 1.0f);
         {
             ph.playing = true; ph.ppq = 0.0;
-            auto a1 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },
-                                     { clock + 3000, juce::MidiMessage::noteOff (1, 60) } }, 94, clock);   // medio compas
+            auto a1 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                                     { clock + 3000, juce::MidiMessage::noteOff (1, 48) } }, 94, clock);   // medio compas
             const int during = countOns (a1);
             setParam (p, "arpLatch", 0.0f);
             auto a2 = run (p, &ph, {}, 20, clock);
@@ -727,10 +727,10 @@ int main()
         setParam (p, "arpLatch", 1.0f);
         {
             ph.playing = true; ph.ppq = 0.0;
-            auto b1 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) },
-                                     { clock + 3000, juce::MidiMessage::noteOff (1, 60) },
-                                     { clock + 24000, juce::MidiMessage::noteOn (1, 67, (juce::uint8) 90) },
-                                     { clock + 27000, juce::MidiMessage::noteOff (1, 67) } }, 94, clock);
+            auto b1 = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) },
+                                     { clock + 3000, juce::MidiMessage::noteOff (1, 48) },
+                                     { clock + 24000, juce::MidiMessage::noteOn (1, 55, (juce::uint8) 90) },
+                                     { clock + 27000, juce::MidiMessage::noteOff (1, 55) } }, 94, clock);
             setParam (p, "arpLatch", 0.0f);
             auto b2 = run (p, &ph, {}, 4, clock);
             ph.playing = false;
@@ -817,21 +817,21 @@ int main()
         auto off = [] (int n) { return juce::MidiMessage::noteOff (1, n); };
 
         {
-            auto [out, st] = play ({ { 0, on (60) }, { bar, on (60) }, { bar, off (60) }, { 2 * bar - 10, off (60) } });
+            auto [out, st] = play ({ { 0, on (48) }, { bar, on (48) }, { bar, off (48) }, { 2 * bar - 10, off (48) } });
             check (has (st, 16) && has (st, 31) && countOns (out) == countOffs (out),
                    "Grabado: tecla repetida (apretar antes que soltar en el mismo instante) suena los dos compases");
         }
         {
-            auto [out, st] = play ({ { 0, on (60) }, { bar - 500, on (62) }, { bar + 300, off (60) }, { 2 * bar - 10, off (62) } });
+            auto [out, st] = play ({ { 0, on (48) }, { bar - 500, on (50) }, { bar + 300, off (48) }, { 2 * bar - 10, off (50) } });
             check (! dupes (st) && has (st, 16) && countOns (out) == countOffs (out), "Grabado: acordes que se pisan, un solo arp (sin notas dobles)");
         }
         {
-            auto [out, st] = play ({ { 0, on (60) }, { bar - 9000, off (60) }, { bar, on (62) }, { 2 * bar - 10, off (62) } });
+            auto [out, st] = play ({ { 0, on (48) }, { bar - 9000, off (48) }, { bar, on (50) }, { 2 * bar - 10, off (50) } });
             check (has (st, 14) && ! has (st, 15) && has (st, 16) && ! dupes (st) && countOns (out) == countOffs (out),
                    "Grabado: soltado un poco antes, el arp para ahi y el acorde siguiente arranca en su lugar");
         }
         {
-            auto [out, st] = play ({ { 0, on (60) }, { 4 * 6000 + 3000, off (60) } });
+            auto [out, st] = play ({ { 0, on (48) }, { 4 * 6000 + 3000, off (48) } });
             check (has (st, 4) && ! has (st, 5) && countOns (out) == countOffs (out), "Grabado: soltado sin otro acorde, se apaga al soltar");
         }
         setParam (p, "rhy2", chord::Sostenido);
@@ -850,8 +850,8 @@ int main()
             for (int b = 0; b < 400; ++b)
             {
                 std::vector<Ev> evs;
-                if (b == 0) evs.push_back ({ clock + 3, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) });
-                if (b == 380) evs.push_back ({ clock + 3, juce::MidiMessage::noteOff (1, 60) });
+                if (b == 0) evs.push_back ({ clock + 3, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
+                if (b == 380) evs.push_back ({ clock + 3, juce::MidiMessage::noteOff (1, 48) });
                 ph.ppq = (double) (clock - base) / 24000.0 + (rnd.nextDouble() * 2.0 - 1.0) * jitter;
                 auto out = run (p, &ph, evs, 1, clock);
                 all.insert (all.end(), out.begin(), out.end());
@@ -884,9 +884,9 @@ int main()
         for (int playing = 0; playing < 2; ++playing)
         {
             ph.playing = playing == 1; ph.ppq = 0.0;
-            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) } }, 5, clock);
+            auto out = run (p, &ph, { { clock + 10, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 5, clock);
             const auto relT = clock + 7;
-            auto rel = run (p, &ph, { { relT, juce::MidiMessage::noteOff (1, 60) } }, 1, clock);   // solo el bloque del soltar
+            auto rel = run (p, &ph, { { relT, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);   // solo el bloque del soltar
             out.insert (out.end(), rel.begin(), rel.end());
             if (playing == 0)
                 check (countOns (out) == countOffs (out), "Soltar con el transporte parado: todo se apaga en el mismo bloque");
@@ -917,12 +917,12 @@ int main()
             for (int b = 0; b < 800; ++b)
             {
                 std::vector<Ev> evs;
-                if (b == 0) evs.push_back ({ clock, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) });
+                if (b == 0) evs.push_back ({ clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
                 const auto toEnd = L - T;   // muestras hasta el final del ciclo
                 if (toEnd > 0 && toEnd <= 512 && b > 0)
                 {
-                    evs.push_back ({ clock + toEnd - 1, juce::MidiMessage::noteOff (1, 60) });
-                    if (toEnd < 512) evs.push_back ({ clock + toEnd, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) });
+                    evs.push_back ({ clock + toEnd - 1, juce::MidiMessage::noteOff (1, 48) });
+                    if (toEnd < 512) evs.push_back ({ clock + toEnd, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
                 }
                 if (toEnd == 512 && b > 0) {}
                 ph.ppq = (double) T / 24000.0;
@@ -932,7 +932,7 @@ int main()
                 if (T >= L) { T -= L; if (T == 0 && b > 0) {} }
                 if (T == 0) { /* alineado: el note on llega al principio del bloque */ }
             }
-            ph.playing = false; run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 60) } }, 40, clock);
+            ph.playing = false; run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 40, clock);
             std::map<int, juce::int64> onAt;
             int shorts = 0, n = 0;
             for (auto& e : all)
@@ -961,9 +961,9 @@ int main()
         int step1 = -1;
         {
             ph.playing = true; ph.ppq = 0.0;
-            auto out = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) } }, 3, clock);
+            auto out = run (p, &ph, { { clock, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 3, clock);
             for (auto& e : out) if (e.m.isNoteOn()) { step1 = e.m.getNoteNumber(); break; }
-            run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 60) } }, 1, clock);
+            run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);
             ph.playing = false; flush (p, ph, clock);
         }
         juce::Random r (7);
@@ -985,10 +985,10 @@ int main()
                 for (juce::int64 i = 0; i < bs; ++i)
                 {
                     const juce::int64 pos = (T + i) % L;
-                    if (held && (pos == offAt % L)) { evs.push_back ({ clock + i, juce::MidiMessage::noteOff (1, 60) }); held = false; }
+                    if (held && (pos == offAt % L)) { evs.push_back ({ clock + i, juce::MidiMessage::noteOff (1, 48) }); held = false; }
                     if (pos == 0)
                     {
-                        evs.push_back ({ clock + i, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) });
+                        evs.push_back ({ clock + i, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) });
                         held = true;
                         wrapAt = clock + i;
                     }
@@ -1004,7 +1004,7 @@ int main()
                         }
                 T = (T + bs) % L;
             }
-            run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 60) } }, 1, clock, bs);
+            run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 1, clock, bs);
             ph.playing = false; flush (p, ph, clock);
         }
         if (wrong) std::printf ("      vueltas=%d mal=%d\n", loops, wrong);
@@ -1022,8 +1022,8 @@ int main()
         {
             ph.playing = true; ph.ppq = atBeats;
             const auto base = clock;
-            auto out = run (p, &ph, { { clock + lateSamples, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90) } }, 60, clock);
-            auto o2 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 60) } }, 1, clock);
+            auto out = run (p, &ph, { { clock + lateSamples, juce::MidiMessage::noteOn (1, 48, (juce::uint8) 90) } }, 60, clock);
+            auto o2 = run (p, &ph, { { clock, juce::MidiMessage::noteOff (1, 48) } }, 1, clock);
             ph.ppq = 0.0; run (p, &ph, {}, 2, clock); ph.playing = false;
             std::vector<std::pair<double, int>> v;
             for (auto& e : out) if (e.m.isNoteOn()) v.push_back ({ (double) (e.t - base) / 6000.0, e.m.getNoteNumber() });

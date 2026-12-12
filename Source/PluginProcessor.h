@@ -61,7 +61,7 @@ public:
     int  colourFor (int degree) const;
     int  rhythmFor (int degree) const;
     int  triggerBaseNote() const;
-    static constexpr int triggerKeysBase = 60;   // C3 (como en Logic): la octava donde se tocan los acordes
+    static constexpr int triggerKeysBase = 48;   // C2 (como en Logic, C3 = 60): la octava donde se tocan los acordes
 
     // Pads de la interfaz (se escuchan por el instrumento de la pista)
     void uiPress (int degree);

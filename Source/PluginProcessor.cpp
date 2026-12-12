@@ -140,7 +140,7 @@ ChordAdictoProcessor::Settings ChordAdictoProcessor::readSettings() const
     Settings s;
     s.key          = (int) get ("key");
     s.scale        = (int) get ("scale");
-    // Los acordes se tocan siempre en la octava de C3 (60-71). "Octava de acordes" elige en que octava
+    // Los acordes se tocan siempre en la octava de C2 (48-59). "Octava de acordes" elige en que octava
     // suenan (C2 = sin cambio), asi no hay que moverse por el teclado.
     s.triggerBase  = triggerKeysBase;
     s.scaleLock    = get ("scaleLock") > 0.5f;
@@ -890,7 +890,7 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 {
                     const int note = m.getNoteNumber();
                     const int ch = m.getChannel();
-                    // Solo la octava de C3: blancas = acordes, negras = segun "Teclas negras".
+                    // Solo la octava de C2: blancas = acordes, negras = segun "Teclas negras".
                     // El resto del teclado pasa tal cual (para tocar la melodia en la misma pista).
                     // Al soltar se deshace lo que se hizo al apretar (aunque mientras tanto cambie la octava
                     // de acordes o el modo de las negras): si no, quedaban notas colgadas.
