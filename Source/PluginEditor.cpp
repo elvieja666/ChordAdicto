@@ -602,7 +602,7 @@ void VoicingEditor::paint (juce::Graphics& g)
     int whites = 0;
     for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
     const float ww = keys.getWidth() / (float) whites;
-    // "Solo escala": en vez del acorde se marcan las notas de la escala, como el acorde (la tonica mas oscura)
+    // "Solo escala": en vez del acorde se marcan las notas de la escala en azul (la tonica mas oscura)
     const bool markScale = proc.scaleLockOn();
     bool inScaleNote[12] {};
     if (markScale) for (int pc = 0; pc < 12; ++pc) inScaleNote[pc] = proc.noteInScale (60 + pc);
@@ -615,7 +615,7 @@ void VoicingEditor::paint (juce::Graphics& g)
         {
             if (! inScaleNote[n % 12]) return {};
             const bool tonic = n % 12 == tonicPc;
-            return black ? (tonic ? Theme::inkFaint : Theme::inkDim) : (tonic ? juce::Colour (0xff5a5a5a) : juce::Colour (0xff8c8c8c));
+            return tonic ? blue9 : blue5;   // azules como el arp: la escala en celeste, la tonica en azul oscuro
         }
         for (auto& v : notes) if (v.note == n) return black ? (v.role < 0 ? Theme::inkFaint : Theme::inkDim) : (v.role < 0 ? juce::Colour (0xff5a5a5a) : juce::Colour (0xff8c8c8c));
         return {};
