@@ -609,14 +609,27 @@ void VoicingEditor::paint (juce::Graphics& g)
         for (auto& v : notes) if (v.note == n) return black ? (v.role < 0 ? Theme::inkFaint : Theme::inkDim) : (v.role < 0 ? juce::Colour (0xff5a5a5a) : juce::Colour (0xff8c8c8c));
         return {};
     };
+    // "Solo escala": las notas de la escala llevan un puntito abajo
+    const bool markScale = proc.scaleLockOn();
+    bool inScaleNote[12] {};
+    if (markScale) for (int pc = 0; pc < 12; ++pc) inScaleNote[pc] = proc.noteInScale (60 + pc);
+    auto scaleDot = [&] (juce::Rectangle<float> k, bool black, juce::Colour keyFill)
+    {
+        const float d = juce::jmin (6.0f, k.getWidth() * 0.45f);
+        juce::ignoreUnused (black);
+        g.setColour (keyFill.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff141414) : Theme::inkStrong);
+        g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ k.getCentreX(), k.getBottom() - d - 3.0f }));
+    };
     int wi = 0;
     for (int n = lo; n <= hi; ++n)
         if (! isBlack (n))
         {
             auto k = juce::Rectangle<float> (keys.getX() + (float) wi * ww, keys.getY(), ww, keys.getHeight()).reduced (0.5f, 0.0f);
             const auto c = colourFor (n, false);
-            g.setColour (c.isTransparent() ? juce::Colour (0xffd0d0d0) : c);
+            const auto fill = c.isTransparent() ? juce::Colour (0xffd0d0d0) : c;
+            g.setColour (fill);
             g.fillRect (k);
+            if (markScale && inScaleNote[n % 12]) scaleDot (k.withTrimmedBottom (n % 12 == 0 ? 12.0f : 0.0f), false, fill);
             if (n % 12 == 0)
             {
                 g.setColour (c.isTransparent() ? bg.withAlpha (0.7f) : Theme::inkStrong);
@@ -631,8 +644,10 @@ void VoicingEditor::paint (juce::Graphics& g)
         if (! isBlack (n)) { ++wi; continue; }
         auto k = juce::Rectangle<float> (keys.getX() + (float) wi * ww - ww * 0.3f, keys.getY(), ww * 0.6f, keys.getHeight() * 0.6f);
         const auto c = colourFor (n, true);
-        g.setColour (c.isTransparent() ? bg : c);
+        const auto fill = c.isTransparent() ? bg : c;
+        g.setColour (fill);
         g.fillRect (k);
+        if (markScale && inScaleNote[n % 12]) scaleDot (k, true, fill);
     }
 
     // algo suena fuera de lo visible: flechita en ese borde

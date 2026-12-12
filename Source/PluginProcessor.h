@@ -88,6 +88,9 @@ public:
     std::atomic<int> voicingVersion { 0 };
     // Lo que esta sonando ahora (todas las notas que salen del plugin), para el tecladito de la interfaz
     std::array<std::atomic<uint64_t>, 2> soundingNotes {};
+    // "Solo escala" prendido y la nota esta en la escala (para marcarla en el teclado)
+    bool scaleLockOn() const { return apvts.getRawParameterValue ("scaleLock")->load() > 0.5f; }
+    bool noteInScale (int note) const { return inScale (readSettings(), note); }
     bool isSounding (int note) const
     {
         return note >= 0 && note < 128 && ((soundingNotes[(size_t) (note / 64)].load() >> (note % 64)) & 1u) != 0;
