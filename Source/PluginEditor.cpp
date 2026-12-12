@@ -298,9 +298,16 @@ void ArpStepGrid::showNoteMenu (int step)
     const auto cur = proc.getArpStep (step);
     juce::PopupMenu m;
     m.addSectionHeader ("Notas de " + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())));
-    for (int d : chord::arp::colourNotes (colour))
-        m.addItem (1 + d, juce::String (chord::arp::toneNumber (d, colour)) + "  (" + juce::String::fromUTF8 (chord::arp::toneName (d, colour).c_str()) + ")",
-                   true, cur.on && cur.note == d);
+    // siempre todas las notas (de grave a agudo: 1, 9, 3, 11, 5, 7); las que este color no tiene, en gris: no suenan en este acorde
+    for (int d : chord::arp::laneNotes())
+    {
+        const bool has = chord::arp::toneInColour (d, colour);
+        juce::PopupMenu::Item it (juce::String (chord::arp::toneNumber (d, colour)) + "  (" + juce::String::fromUTF8 (chord::arp::toneName (d, colour).c_str()) + ")"
+                                  + (has ? juce::String() : juce::String::fromUTF8 ("  \xc2\xb7 no suena en este acorde")));
+        it.setID (1 + d).setTicked (cur.on && cur.note == d);
+        if (! has) it.setColour (Theme::inkDim);
+        m.addItem (it);
+    }
     m.addSeparator();
     m.addItem (100, "Apagar el paso", cur.on);
     m.addItem (101, juce::CharPointer_UTF8 ("Terminar el patr\xc3\xb3n ac\xc3\xa1"), true, step + 1 == proc.arpLength());
@@ -361,10 +368,8 @@ void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
             break;
         case LaneNote:   // click izquierdo: prende o apaga el paso (arrastrando, varios); click derecho: lista de notas
         {
-            const auto notes = chord::arp::colourNotes (shownColour());
             paintOn = ! st.on;
             st.on = paintOn;
-            if (paintOn && std::find (notes.begin(), notes.end(), st.note) == notes.end()) st.note = notes.front();
             proc.setArpStep (dragStep, st);
             if (paintOn && dragStep >= proc.arpLength()) proc.setArpLength (dragStep + 1);
             break;
@@ -398,8 +403,6 @@ void ArpStepGrid::mouseDrag (const juce::MouseEvent& e)
             {
                 auto st = proc.getArpStep (step);
                 st.on = paintOn;
-                const auto notes = chord::arp::colourNotes (shownColour());
-                if (paintOn && std::find (notes.begin(), notes.end(), st.note) == notes.end()) st.note = notes.front();
                 proc.setArpStep (step, st);
                 if (paintOn && step >= proc.arpLength()) proc.setArpLength (step + 1);
                 repaint();
@@ -426,7 +429,7 @@ void ArpStepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     const int dir = w.deltaY > 0 ? 1 : -1;
     if (lane == LaneNote)
     {
-        const auto notes = chord::arp::colourNotes (shownColour());
+        const auto notes = chord::arp::laneNotes();   // todas las notas, de grave a agudo
         auto it = std::find (notes.begin(), notes.end(), st.note);
         const int idx = it == notes.end() ? 0 : juce::jlimit (0, (int) notes.size() - 1, (int) (it - notes.begin()) + dir);
         st.note = notes[(size_t) idx];
