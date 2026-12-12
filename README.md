@@ -94,6 +94,10 @@ cmake --build build --config Release --target ChordAdicto_AU ChordAdicto_VST3
 
 Tests: `cmake -B build -DCHORDADICTO_TESTS=ON` y después correr `EngineTest` y `ProcessorTest`.
 
+## Teclado de Voicing
+
+La escala siempre se ve en el teclado. Tocando acordes: las notas de la escala en gris (la tónica en un gris más oscuro) y lo que suena en azul (el bajo en azul más oscuro). Con *Solo escala*: la escala en celeste y la tónica en azul oscuro.
+
 ## Estilo
 
 La interfaz usa el mismo estilo que **Node**: monocromo (negro, grises y blanco), líneas finas, esquinas rectas y letra **JetBrains Mono** (licencia SIL OFL, en `Resources/Fonts/OFL.txt`). Lo prendido se ve en blanco lleno. Lo único con color son las notas de la grilla del arpegio, en un monocromo de azules para distinguirlas (del más claro al más oscuro, según lo grave o agudo que suena: 1, 9, 3, 11, 5, 7; el 9 suena como un 2 y el 11 como un 4).

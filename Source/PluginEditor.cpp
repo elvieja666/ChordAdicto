@@ -606,31 +606,35 @@ void VoicingEditor::paint (juce::Graphics& g)
     int whites = 0;
     for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
     const float ww = keys.getWidth() / (float) whites;
-    // "Solo escala": en vez del acorde se marcan las notas de la escala en azul (la tonica mas oscura)
+    // La escala siempre se ve en el teclado:
+    //  - tocando acordes: la escala en gris (la tonica mas oscura) y lo que suena en azul (el bajo mas oscuro)
+    //  - con "Solo escala": la escala en celeste (la tonica en azul oscuro) y lo que suena casi negro
     const bool markScale = proc.scaleLockOn();
     bool inScaleNote[12] {};
-    if (markScale) for (int pc = 0; pc < 12; ++pc) inScaleNote[pc] = proc.noteInScale (60 + pc);
+    for (int pc = 0; pc < 12; ++pc) inScaleNote[pc] = proc.noteInScale (60 + pc);
     const int tonicPc = proc.keyRoot();
-    // monocromo: en las blancas lo que suena va casi negro y el voicing en gris; en las negras, al reves
     auto colourFor = [&] (int n, bool black) -> juce::Colour
     {
-        if (proc.isSounding (n)) return black ? Theme::inkStrong : juce::Colour (0xff202020);
-        if (markScale)
+        const bool inScale = inScaleNote[n % 12], tonic = n % 12 == tonicPc;
+        if (proc.isSounding (n))
         {
-            if (! inScaleNote[n % 12]) return {};
-            const bool tonic = n % 12 == tonicPc;
-            return tonic ? blueE : blueC;   // azules como el arp (los mismos tonos de antes): la escala en celeste, la tonica en azul oscuro
+            if (markScale) return black ? Theme::inkStrong : juce::Colour (0xff202020);
+            for (auto& v : notes) if (v.note == n && v.role < 0) return blueE;   // el bajo
+            return blueC;
         }
-        for (auto& v : notes) if (v.note == n) return black ? (v.role < 0 ? Theme::inkFaint : Theme::inkDim) : (v.role < 0 ? juce::Colour (0xff5a5a5a) : juce::Colour (0xff8c8c8c));
-        return {};
+        if (! inScale) return {};
+        if (markScale) return tonic ? blueE : blueC;
+        return black ? (tonic ? juce::Colour (0xff9a9a9a) : juce::Colour (0xff5c5c5c))
+                     : (tonic ? juce::Colour (0xff3c3c3c) : juce::Colour (0xffa0a0a0));
     };
+    const juce::Colour whiteKey = markScale ? juce::Colour (0xffd0d0d0) : juce::Colour (0xffeeeeee);
     int wi = 0;
     for (int n = lo; n <= hi; ++n)
         if (! isBlack (n))
         {
             auto k = juce::Rectangle<float> (keys.getX() + (float) wi * ww, keys.getY(), ww, keys.getHeight()).reduced (0.5f, 0.0f);
             const auto c = colourFor (n, false);
-            const auto fill = c.isTransparent() ? juce::Colour (0xffd0d0d0) : c;
+            const auto fill = c.isTransparent() ? whiteKey : c;
             g.setColour (fill);
             g.fillRect (k);
             if (n % 12 == 0)
