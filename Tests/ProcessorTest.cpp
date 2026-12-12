@@ -410,6 +410,13 @@ int main()
             ok &= on.empty() && off.empty();
         }
         check (ok, "Solo escala: en A menor suenan C D E F G A B y no suenan C# D# F# G# A#");
+        // en la octava de C3 tampoco hay acordes: notas sueltas de la escala
+        {
+            bool c3 = true;
+            for (int key : { 60, 62, 64, 65, 67, 69, 71 }) { const auto [on, off] = play (key); c3 &= on == std::vector<int> { key } && off == std::vector<int> { key }; }
+            for (int key : { 61, 63, 66, 68, 70 })         { const auto [on, off] = play (key); c3 &= on.empty() && off.empty(); }
+            check (c3, "Solo escala: en C3 tampoco suenan acordes, solo las notas de la escala sueltas");
+        }
         setParam (p, "blackKeys", 3);   // negras de C3 que pasan tal cual: tampoco suenan
         check (play (61).first.empty(), "Solo escala: negra de C3 que pasa tal cual (C#) no suena");
         setParam (p, "blackKeys", 0);

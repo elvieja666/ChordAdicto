@@ -912,7 +912,7 @@ void ChordAdictoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
                         const int rel = note - s.triggerBase;
                         const int deg = (rel >= 0 && rel < 12) ? whiteKeyIndex (rel) : -1;
-                        if (rel < 0 || rel >= 12)
+                        if (s.scaleLock || rel < 0 || rel >= 12)   // "Solo escala": todo el teclado son notas sueltas (sin acordes)
                             passThru();
                         else if (deg >= 0)
                         {

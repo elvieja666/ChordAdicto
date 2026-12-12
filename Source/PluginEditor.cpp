@@ -725,7 +725,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     combo ("scale", "Escala");
     toggleButton ("scaleLock", "Solo escala");
     dynamic_cast<juce::Button&> (*controls.at ("scaleLock")->control).setTooltip (juce::String::fromUTF8 (
-        "Solo escala: de lo que toc\xc3\xa1s fuera de los acordes (la melod\xc3\xad" "a), solo suenan las notas de la escala; "
+        "Solo escala: el teclado deja de tocar acordes y suenan solo notas sueltas de la escala (tambi\xc3\xa9n en C3); "
         "las que no est\xc3\xa1n en la escala no suenan. Con V mayor en menor, la sensible tambi\xc3\xa9n vale."));
     combo ("trigOct", "Octava de acordes");
     dynamic_cast<juce::ComboBox&> (*controls.at ("trigOct")->control).setTooltip (juce::String::fromUTF8 (
