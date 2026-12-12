@@ -91,6 +91,7 @@ public:
     // "Solo escala" prendido y la nota esta en la escala (para marcarla en el teclado)
     bool scaleLockOn() const { return apvts.getRawParameterValue ("scaleLock")->load() > 0.5f; }
     bool noteInScale (int note) const { return inScale (readSettings(), note); }
+    int  keyRoot() const { return (int) apvts.getRawParameterValue ("key")->load(); }   // tonica (0 = C)
     bool isSounding (int note) const
     {
         return note >= 0 && note < 128 && ((soundingNotes[(size_t) (note / 64)].load() >> (note % 64)) & 1u) != 0;
