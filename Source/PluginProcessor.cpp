@@ -663,7 +663,9 @@ int ChordAdictoProcessor::arpHits (const Settings& s, int degree, int colour, in
     const int len = s.arpSteps;
     const int col = (int) (k % len);
     const auto st = getArpStep (col);
-    if (! st.on || ! chord::arp::toneInColour (st.note, colour)) return 0;
+    // el arp va con la escala: cualquier nota (1, 9, 3, 11, 5, 7) suena, tenga o no el color del acorde
+    juce::ignoreUnused (colour);
+    if (! st.on) return 0;
 
     const int octaveShift = 12 * (int) ((k / len) % s.arpOctaves);   // Octavas: cada vuelta, una octava mas arriba
 
@@ -1124,8 +1126,8 @@ void ChordAdictoProcessor::arpApply (int function)
 {
     arpHistoryCommit();
     auto g = getArpLanes();
-    const int len = chord::arp::applyLanes (function, g, arpLength(), (unsigned) juce::Time::getMillisecondCounter(),
-                                            colourOf (juce::jlimit (0, numDegrees - 1, arpDegree.load())));
+    // subir/bajar y notas al azar usan las 6 notas (el arp va con la escala, no con el color del acorde)
+    const int len = chord::arp::applyLanes (function, g, arpLength(), (unsigned) juce::Time::getMillisecondCounter(), -1);
     setArpLanes (g, len);
     arpHistoryCommit();
 }

@@ -216,7 +216,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
     {
         const auto st = proc.getArpStep (i);
         const bool inPattern = i < len;
-        const bool sounds = st.on && chord::arp::toneInColour (st.note, colour);
+        const bool sounds = st.on;   // el arp va con la escala: todas las notas suenan
         const float x = laneArea (0).getX() + (float) i * cw;
         const float alpha = inPattern ? 1.0f : 0.3f;
         const auto on = (sounds ? toneColour (st.note) : dim).withMultipliedAlpha (alpha);
@@ -234,7 +234,7 @@ void ArpStepGrid::paint (juce::Graphics& g)
                 const auto numInk = on.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff0b1a2e) : juce::Colour (0xffeef6ff);
                 g.setColour ((sounds ? numInk : text).withMultipliedAlpha (alpha));
                 g.setFont (Theme::font (12.0f, 600));
-                g.drawFittedText (juce::String (chord::arp::toneNumber (st.note, colour)),
+                g.drawFittedText (juce::String (chord::arp::toneNumber (st.note)),
                                   c.toNearestInt(), juce::Justification::centred, 1, 0.7f);
             }
             if (i % 4 == 0)   // marca de cada negra
@@ -298,16 +298,10 @@ void ArpStepGrid::showNoteMenu (int step)
     const auto cur = proc.getArpStep (step);
     juce::PopupMenu m;
     m.addSectionHeader ("Notas de " + proc.chordNameAt (juce::jlimit (0, 6, proc.arpDegree.load())));
-    // siempre todas las notas (de grave a agudo: 1, 9, 3, 11, 5, 7); las que este color no tiene, en gris: no suenan en este acorde
+    // siempre todas las notas, de grave a agudo: 1, 9, 3, 11, 5, 7 (salen de la escala, desde la fundamental del grado)
     for (int d : chord::arp::laneNotes())
-    {
-        const bool has = chord::arp::toneInColour (d, colour);
-        juce::PopupMenu::Item it (juce::String (chord::arp::toneNumber (d, colour)) + "  (" + juce::String::fromUTF8 (chord::arp::toneName (d, colour).c_str()) + ")"
-                                  + (has ? juce::String() : juce::String::fromUTF8 ("  \xc2\xb7 no suena en este acorde")));
-        it.setID (1 + d).setTicked (cur.on && cur.note == d);
-        if (! has) it.setColour (Theme::inkDim);
-        m.addItem (it);
-    }
+        m.addItem (1 + d, juce::String (chord::arp::toneNumber (d)) + "  (" + juce::String::fromUTF8 (chord::arp::toneName (d).c_str()) + ")",
+                   true, cur.on && cur.note == d);
     m.addSeparator();
     m.addItem (100, "Apagar el paso", cur.on);
     m.addItem (101, juce::CharPointer_UTF8 ("Terminar el patr\xc3\xb3n ac\xc3\xa1"), true, step + 1 == proc.arpLength());

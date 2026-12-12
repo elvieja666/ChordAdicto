@@ -642,17 +642,18 @@ int main()
             check (hi - lo == 48, "Octava: de -2 a +2");
         }
 
-        // Notas que el color no tiene no suenan: Fund, 7ma, 9na, 5ta con el pad en Triada
+        // El arp va con la escala: todas las notas suenan, tenga o no el color del acorde (Fund, 7ma, 9na, 5ta)
         setPattern (p, { { { 0, 4 } }, { { 6, 4 } }, { { 1, 4 } }, { { 4, 4 } } });
         {
+            auto pcs = [] (const std::vector<Ev>& out) { std::vector<int> v; for (auto& e : out) if (e.m.isNoteOn()) v.push_back (e.m.getNoteNumber() % 12); std::sort (v.begin(), v.end()); v.erase (std::unique (v.begin(), v.end()), v.end()); return v; };
             auto out = holdBars (1.0);
-            check (countOns (out) == 8, "Triada: la 7ma y la 9na no suenan");
+            check (countOns (out) == 16, "Triada: suenan las 4 (la 7ma y la 9na tambien)");
             setParam (p, "chordCol1", chord::Novena);
             auto out9 = holdBars (1.0);
-            check (countOns (out9) == 16, "9na: suenan todas");
             setParam (p, "chordCol1", chord::Sus2);
             auto outS = holdBars (1.0);
-            check (countOns (outS) == 12, "sus2: suena la 2da, no la 7ma");
+            check (pcs (out) == pcs (out9) && pcs (out) == pcs (outS) && pcs (out) == std::vector<int> { 4, 7, 9, 11 },
+                   "El arp no depende del color: en A menor, A, G, B y E en Triada, 9na y sus2");
             setParam (p, "chordCol1", chord::Triada);
         }
 
