@@ -29,7 +29,7 @@ Al abrir el plugin arranca en **C menor**, con **Voice leading, Abierto y Bajo a
 |---|---|---|
 | Arriba | **Tónica / Escala** | Mayor, Menor, Dórica, Frigia o Menor armónica (V mayor, III aumentado y vii° disminuido: Am – F – E, Fm – Db – C). |
 | | **V mayor** | En Menor o Dórica, el v pasa a ser mayor (Em → E, Em7 → E7) y el resto de los acordes no cambia. Sirve para Am – C – G – E, donde hace falta el G del VII y el E mayor a la vez. El arpegio sobre el V también usa la sensible (G#). |
-| | **Solo escala** | Prendido: el teclado **deja de tocar acordes** (también en C2) y suenan solo **notas sueltas de la escala**; las demás no suenan (en A menor: C#, D#, F#, G# y A# quedan mudas). Con **V mayor** en menor, la sensible (G# en A menor) también suena. Los pads con el mouse siguen tocando acordes. En el teclado de Voicing, en vez del acorde se marcan las notas de la escala en celeste, con la tónica en azul oscuro. |
+| | **Solo escala** | Prendido: el teclado **deja de tocar acordes** (también en C2) y suenan solo **notas sueltas de la escala**; las demás no suenan (en A menor: C#, D#, F#, G# y A# quedan mudas). Con **V mayor** en menor, la sensible (G# en A menor) también suena. Los pads con el mouse siguen tocando acordes. En el teclado de Voicing se ve la escala en gris (la tónica más oscura) y lo que tocás en celeste, igual que tocando acordes. |
 | | **Octava de acordes** | En qué octava **suenan** los acordes (C1 a C4). Se tocan siempre en las teclas de C2, así no tenés que moverte por el teclado: en C2 suena como está armado, en C3 todo una octava más arriba, en C1 una más abajo (acordes, arpegio, teclas negras y lo que arrastrás a la pista). |
 | Pads | **Color** (combo de arriba) | Tríada, 7ma, add9, sus2, sus4, 9na, Power o add11, para ese acorde. El add11 usa la 11na de la escala: en el VI de menor y el IV de mayor sale #11 (Fadd#11). |
 | | **Voice leading** (segundo renglón, botón) | Prendido: la inversión más cercana al i (siempre la misma). Apagado: posición fundamental, en orden del i al VII. Para mover notas de octava (o todo el acorde), usá el editor de Voicing. El arpegio de ese acorde también lo sigue (con *Voice leading*, el grave del arp queda cerca del i y las notas de arriba buscan notas comunes). |
@@ -98,7 +98,7 @@ Tests: `cmake -B build -DCHORDADICTO_TESTS=ON` y después correr `EngineTest` y 
 
 ## Teclado de Voicing
 
-La escala siempre se ve en el teclado. Tocando acordes: las notas de la escala en gris (la tónica en un gris más oscuro) y lo que suena en azul (el bajo en azul más oscuro). Con *Solo escala*: la escala en celeste y la tónica en azul oscuro.
+La escala siempre se ve en el teclado, con o sin *Solo escala*: las notas de la escala en gris (la tónica en un gris más oscuro) y lo que suena en celeste (el bajo del acorde en azul más oscuro).
 
 ## Estilo
 

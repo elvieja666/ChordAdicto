@@ -606,10 +606,8 @@ void VoicingEditor::paint (juce::Graphics& g)
     int whites = 0;
     for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
     const float ww = keys.getWidth() / (float) whites;
-    // La escala siempre se ve en el teclado:
-    //  - tocando acordes: la escala en gris (la tonica mas oscura) y lo que suena en azul (el bajo mas oscuro)
-    //  - con "Solo escala": la escala en celeste (la tonica en azul oscuro) y lo que suena casi negro
-    const bool markScale = proc.scaleLockOn();
+    // La escala siempre se ve en el teclado (con o sin "Solo escala"): las notas de la escala en gris (la tonica
+    // mas oscura) y lo que suena en azul (el bajo del acorde mas oscuro)
     bool inScaleNote[12] {};
     for (int pc = 0; pc < 12; ++pc) inScaleNote[pc] = proc.noteInScale (60 + pc);
     const int tonicPc = proc.keyRoot();
@@ -618,16 +616,14 @@ void VoicingEditor::paint (juce::Graphics& g)
         const bool inScale = inScaleNote[n % 12], tonic = n % 12 == tonicPc;
         if (proc.isSounding (n))
         {
-            if (markScale) return black ? Theme::inkStrong : juce::Colour (0xff202020);
-            for (auto& v : notes) if (v.note == n && v.role < 0) return blueE;   // el bajo
+            for (auto& v : notes) if (v.note == n && v.role < 0 && ! proc.scaleLockOn()) return blueE;   // el bajo
             return blueC;
         }
         if (! inScale) return {};
-        if (markScale) return tonic ? blueE : blueC;
         return black ? (tonic ? juce::Colour (0xff9a9a9a) : juce::Colour (0xff5c5c5c))
                      : (tonic ? juce::Colour (0xff3c3c3c) : juce::Colour (0xffa0a0a0));
     };
-    const juce::Colour whiteKey = markScale ? juce::Colour (0xffd0d0d0) : juce::Colour (0xffeeeeee);
+    const juce::Colour whiteKey { 0xffeeeeee };
     int wi = 0;
     for (int n = lo; n <= hi; ++n)
         if (! isBlack (n))
