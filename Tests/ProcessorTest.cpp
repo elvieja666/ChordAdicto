@@ -1318,6 +1318,30 @@ int main()
             juce::File (dumpPath).replaceWithText (out);
         }
 
+        // Ningun control queda tapado: al clickear en el medio de cada combo, le llega el click a ese combo
+        {
+            ed->setVisible (true);   // (getComponentAt solo busca en lo visible)
+            bool free = true; juce::String blocked;
+            std::function<void (juce::Component&)> scan = [&] (juce::Component& c)
+            {
+                for (auto* k : c.getChildren())
+                {
+                    juce::Component* cb = (dynamic_cast<juce::ComboBox*> (k) != nullptr || dynamic_cast<juce::Button*> (k) != nullptr) ? k : nullptr;
+                    if (cb != nullptr && cb->isVisible())
+                    {
+                        const auto centre = ed->getLocalPoint (cb, cb->getLocalBounds().getCentre());
+                        auto* hit = ed->getComponentAt (centre);
+                        const bool ok = hit == cb || (hit != nullptr && cb->isParentOf (hit));
+                        if (! ok) { free = false; blocked << cb->getName() << cb->getTitle() << " "; }
+                    }
+                    scan (*k);
+                }
+            };
+            scan (*ed);
+            if (! free) std::printf ("      tapados: %s\n", blocked.toRawUTF8());
+            check (free, "Ningun combo ni boton queda tapado por otro control");
+        }
+
         // Option + click vuelve cada control a su valor por defecto
         {
             auto altClick = [] (juce::Component& c)

@@ -330,7 +330,7 @@ void ArpStepGrid::mouseDown (const juce::MouseEvent& e)
     dragLane = laneAtY (e.position.y);
     dragStep = stepAtX (e.position.x);
 
-    // Option + click: vuelve al valor por defecto (a la izquierda del renglon: todos los pasos)
+    // Option + click: vuelve al valor por defecto
     if (e.mods.isAltDown() && ! e.mods.isPopupMenu() && dragLane >= 0)
     {
         const chord::arp::LaneStep def {};
@@ -918,7 +918,7 @@ ChordAdictoEditor::ChordAdictoEditor (ChordAdictoProcessor& p)
     arpGrid.setTooltip (juce::CharPointer_UTF8 ("Nota: click izquierdo prende o apaga el paso (arrastrando, varios); "
                                                 "click derecho abre la lista de notas del acorde. La rueda tambi\xc3\xa9n cambia la nota. "
                                                 "Octava: hac\xc3\xa9 click o dibuj\xc3\xa1 arrastrando. La rueda tambi\xc3\xa9n cambia el valor. "
-                                                "Option + click: vuelve al valor por defecto (a la izquierda del rengl\xc3\xb3n, todos los pasos). "
+                                                "Option + click: vuelve al valor por defecto. "
                                                 "Las notas que el color del acorde no tiene se ven en gris y no suenan."));
 
     setSize (W, topH + gap + acordesH + gap + sectionH + gap + arpH + margin);
@@ -1270,9 +1270,11 @@ void ChordAdictoEditor::resized()
             c.control->setBounds (row.withTrimmedBottom (1));
         }
 
-        auto grid = juce::Rectangle<int> (inner.getX(), sectionArp.getY() + headerH + space, inner.getWidth(), sectionArp.getHeight() - headerH - 2 * space);
+        // la grilla arranca en la vertical de los pads (antes empezaba a la izquierda, tapaba Pasos, Velocidad
+        // y Octavas, y no se podian abrir)
+        auto grid = juce::Rectangle<int> (stepsX, sectionArp.getY() + headerH + space, inner.getRight() - stepsX, sectionArp.getHeight() - headerH - 2 * space);
         arpGrid.setBounds (grid);
-        arpGrid.labelW = (float) (stepsX - grid.getX());
+        arpGrid.labelW = 0.0f;
     }
 
 }
